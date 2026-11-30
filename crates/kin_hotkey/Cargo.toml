@@ -1,0 +1,15 @@
+[package]
+name = "kin_hotkey"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+kin_core = { path = "../kin_core" }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+global-hotkey = { workspace = true }
+tokio = { workspace = true }
+crossbeam-channel = "0.5"

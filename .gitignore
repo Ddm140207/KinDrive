@@ -1,0 +1,12 @@
+/target
+*.pdb
+*.tmp
+config/kindrive.toml
+memory/*.db
+memory/*.db-wal
+memory/*.db-shm
+logs/
+cache/
+backups/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,24 @@
+[package]
+name = "kin_agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+kin_core = { path = "../kin_core" }
+kin_tools = { path = "../kin_tools" }
+kin_context = { path = "../kin_context" }
+kin_inference = { path = "../kin_inference" }
+kin_planner = { path = "../kin_planner" }
+kin_memory = { path = "../kin_memory" }
+kin_security = { path = "../kin_security" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }

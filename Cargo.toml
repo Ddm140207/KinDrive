@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kin_core",
+    "crates/kin_platform",
+    "crates/kin_config",
+    "crates/kin_memory",
+    "crates/kin_security",
+    "crates/kin_tools",
+    "crates/kin_context",
+    "crates/kin_inference",
+    "crates/kin_planner",
+    "crates/kin_agent",
+    "crates/kin_hotkey",
+    "crates/kin_ui",
+    "crates/kin_runtime",
+    "crates/kin_drive",  # binary entry point / launcher core
+]
+default-members = ["crates/kin_drive"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["KinDrive Contributors"]
+repository = "https://github.com/KinDrive/KinDrive"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Core
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "process", "signal"] }
+async-trait = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+# Config / paths
+directories = "6"
+toml = "0.8"
+# Storage
+rusqlite = { version = "0.31", features = ["bundled", "functions", "vtab"] }
+r2d2 = "0.8"
+r2d2_sqlite = "0.24"
+# UI
+eframe = "0.31"
+egui = "0.31"
+global-hotkey = "0.6"
+# Platform
+sysinfo = "0.33"
+# Security / hashing
+sha2 = "0.10"
+hex = "0.4"
+# CLI
+clap = { version = "4", features = ["derive"] }
+# File watching
+notify = "7"
+# HTTP (optional remote provider)
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+# FTS search helper
+regex = "1"
+walkdir = "1"
+ignore = "0.4"
+# Testing
+tempfile = "3"

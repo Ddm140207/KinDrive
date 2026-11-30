@@ -1,0 +1,27 @@
+[package]
+name = "kin_runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+kin_core = { path = "../kin_core" }
+kin_config = { path = "../kin_config" }
+kin_platform = { path = "../kin_platform" }
+kin_memory = { path = "../kin_memory" }
+kin_security = { path = "../kin_security" }
+kin_tools = { path = "../kin_tools" }
+kin_context = { path = "../kin_context" }
+kin_inference = { path = "../kin_inference" }
+kin_agent = { path = "../kin_agent" }
+kin_hotkey = { path = "../kin_hotkey" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
