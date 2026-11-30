@@ -146,7 +146,7 @@ impl Agent {
             let (tool_name, args, is_done, summary_text) = parse_action(&raw);
 
             if is_done {
-                done_summary = summary_text;
+                done_summary = summary_text.or(Some(raw.clone()));
                 break;
             }
 
@@ -181,8 +181,9 @@ impl Agent {
                     }
                 }
             } else {
-                self.emit(format!("Could not parse action: {}", raw.chars().take(200).collect::<String>())).await;
-                context.push_str(&format!("\n[agent] unparseable: {}", raw));
+                // Treat unparseable response as a direct answer.
+                done_summary = Some(raw.clone());
+                break;
             }
         }
 

@@ -102,6 +102,9 @@ pub struct KinConfig {
     pub allow_remote: bool,
     /// Selected model file name (relative to models/) if any.
     pub model_file: Option<String>,
+    /// Additional model files available for selection.
+    #[serde(default)]
+    pub extra_models: Vec<String>,
     /// Whether to attempt GPU offload.
     pub use_gpu: bool,
     /// UI scale factor.
@@ -128,6 +131,7 @@ impl Default for KinConfig {
             max_task_seconds: 300,
             allow_remote: false,
             model_file: None,
+            extra_models: Vec::new(),
             use_gpu: true,
             ui_scale: 1.0,
             hotkey_enabled: true,

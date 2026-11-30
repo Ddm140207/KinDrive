@@ -82,9 +82,20 @@ impl KinRuntime {
     pub fn agent(&self) -> kin_agent::Agent {
         kin_agent::Agent::new(self.inference.clone(), self.tools.clone()).with_memory(self.db.clone())
     }
+
+    /// Build an agent using a specific model file (recreates the inference backend).
+    pub fn agent_with_model(
+        &self,
+        model_file: Option<String>,
+    ) -> kin_agent::Agent {
+        let mut cfg = self.config.clone();
+        cfg.model_file = model_file;
+        let inference = select_inference(&cfg, &self.caps);
+        kin_agent::Agent::new(Arc::new(inference), self.tools.clone()).with_memory(self.db.clone())
+    }
 }
 
-fn select_inference(config: &KinConfig, caps: &Capabilities) -> InferenceEngine {
+pub fn select_inference(config: &KinConfig, caps: &Capabilities) -> InferenceEngine {
     // If model file configured and exists
     if let Some(mf) = &config.model_file {
         let model_path = config.storage.models.join(mf);

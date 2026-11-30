@@ -98,21 +98,19 @@ async fn main() -> anyhow::Result<()> {
     // Wire agent into UI
     let agent = rt.agent();
     let db = rt.db.clone();
+    let cfg = rt.config.clone();
+    let caps = rt.caps.clone();
+    let root = rt.config.storage.root.clone();
     let ui_runtime = Arc::new(tokio::runtime::Runtime::new()?);
     let mut app = kin_ui::KinApp::new(Some(ui_runtime.clone()));
-    app.wire(Arc::new(agent), db);
+    app.wire(Arc::new(agent), db, cfg, caps, root);
 
     // Hotkey listener thread -> show window? eframe already open. Just run.
     let _ = rt.hotkey.as_ref();
 
     eframe::run_native(
         "KinDrive",
-        eframe::NativeOptions {
-            viewport: eframe::egui::ViewportBuilder::default()
-                .with_inner_size([720.0, 520.0])
-                .with_title("KinDrive"),
-            ..Default::default()
-        },
+        kin_ui::default_native_options(),
         Box::new(|_cc| Ok(Box::new(app))),
     )
     .map_err(|e| anyhow::anyhow!("{}", e))?;

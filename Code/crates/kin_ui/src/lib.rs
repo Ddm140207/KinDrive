@@ -2,7 +2,10 @@
 
 use eframe::egui;
 use kin_agent::Agent;
+use kin_core::KinConfig;
 use kin_memory::Database;
+use kin_platform::Capabilities;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -54,6 +57,9 @@ pub struct KinApp {
     runtime: Option<Arc<tokio::runtime::Runtime>>,
     logo: Option<egui::TextureHandle>,
     logo_loaded: bool,
+    config: Option<KinConfig>,
+    caps: Option<Capabilities>,
+    portable_root: Option<PathBuf>,
 }
 
 impl KinApp {
@@ -67,15 +73,21 @@ impl KinApp {
             runtime,
             logo: None,
             logo_loaded: false,
+            config: None,
+            caps: None,
+            portable_root: None,
         }
     }
 
-    pub fn wire(&mut self, agent: Arc<Agent>, db: Arc<Database>) {
+    pub fn wire(&mut self, agent: Arc<Agent>, db: Arc<Database>, config: KinConfig, caps: Capabilities, root: PathBuf) {
         let (tx, rx) = mpsc::channel(256);
         self.agent = Some(agent);
         self.db = Some(db);
         self.tx = Some(tx.clone());
         self.rx = Some(rx);
+        self.config = Some(config);
+        self.caps = Some(caps);
+        self.portable_root = Some(root);
     }
 
     fn poll_messages(&mut self) {
@@ -161,6 +173,27 @@ impl Drop for KinApp {
 
 impl eframe::App for KinApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Apply AionUi-inspired dark theme (once).
+        if !self.logo_loaded {
+            let mut visuals = egui::Visuals::dark();
+            visuals.window_fill = egui::Color32::from_rgb(14, 14, 14);
+            visuals.panel_fill = egui::Color32::from_rgb(14, 14, 14);
+            visuals.faint_bg_color = egui::Color32::from_rgb(26, 26, 26);
+            visuals.extreme_bg_color = egui::Color32::from_rgb(10, 10, 10);
+            visuals.code_bg_color = egui::Color32::from_rgb(26, 26, 26);
+            visuals.selection.bg_fill = egui::Color32::from_rgb(77, 159, 255);
+            visuals.selection.stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(255, 255, 255));
+            visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(26, 26, 26);
+            visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(206, 211, 218));
+            visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(38, 38, 38);
+            visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(206, 211, 218));
+            visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(51, 51, 51);
+            visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(255, 255, 255));
+            visuals.widgets.active.bg_fill = egui::Color32::from_rgb(77, 159, 255);
+            visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(255, 255, 255));
+            ctx.set_visuals(visuals);
+        }
+
         if !self.logo_loaded {
             self.logo_loaded = true;
             let bytes = include_bytes!("../../../assets/logo.png");
@@ -266,6 +299,50 @@ impl eframe::App for KinApp {
                     ui.label("Settings");
                     ui.label(format!("Status: {}", self.state.status));
                     ui.label(format!("Running: {}", self.state.running));
+
+                    // Model selector
+                    let mut models: Vec<String> = Vec::new();
+                    if let Some(root) = &self.portable_root {
+                        if let Ok(entries) = std::fs::read_dir(root.join("models")) {
+                            for e in entries.flatten() {
+                                let name = e.file_name().to_string_lossy().to_string();
+                                if name.ends_with(".gguf") {
+                                    models.push(name);
+                                }
+                            }
+                        }
+                    }
+                    let current = self.config.as_ref().and_then(|c| c.model_file.clone()).unwrap_or_default();
+                    let mut selected = current.clone();
+                    egui::ComboBox::from_label("Model")
+                        .selected_text(if selected.is_empty() { "none" } else { &selected })
+                        .show_ui(ui, |ui| {
+                            for m in &models {
+                                ui.selectable_value(&mut selected, m.clone(), m);
+                            }
+                        });
+                    if selected != current && !selected.is_empty() {
+                        if let Some(cfg) = &mut self.config {
+                            cfg.model_file = Some(selected.clone());
+                            if let Some(root) = &self.portable_root {
+                                let _ = cfg.save(&root.join("config").join("kindrive.toml"));
+                            }
+                        }
+                        let caps = self.caps.clone().unwrap_or_else(kin_platform::Capabilities::detect);
+                        let cfg = self.config.clone().unwrap_or_default();
+                        let inference = kin_runtime::select_inference(&cfg, &caps);
+                        if let Some(agent) = &self.agent {
+                            let tools = agent.tools.clone();
+                            let db = self.db.clone();
+                            let mut new_agent = kin_agent::Agent::new(Arc::new(inference), tools);
+                            if let Some(db) = db {
+                                new_agent = new_agent.with_memory(db);
+                            }
+                            self.agent = Some(Arc::new(new_agent));
+                            self.state.status = format!("Switched to {}", selected);
+                        }
+                    }
+
                     if ui.button("Clear history").clicked() {
                         self.state.history.clear();
                     }
@@ -290,16 +367,34 @@ impl eframe::App for KinApp {
     }
 }
 
-pub fn run_ui(runtime: Arc<tokio::runtime::Runtime>) -> eframe::Result<()> {
-    let options = eframe::NativeOptions {
+fn load_icon() -> egui::IconData {
+    let bytes = include_bytes!("../../../assets/logo.png");
+    if let Ok(img) = image::load_from_memory(bytes) {
+        let rgba = img.to_rgba8();
+        egui::IconData {
+            rgba: rgba.into_raw(),
+            width: img.width(),
+            height: img.height(),
+        }
+    } else {
+        egui::IconData::default()
+    }
+}
+
+pub fn default_native_options() -> eframe::NativeOptions {
+    eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([900.0, 640.0])
-            .with_title("KinDrive"),
+            .with_inner_size([960.0, 680.0])
+            .with_title("KinDrive")
+            .with_icon(load_icon()),
         ..Default::default()
-    };
+    }
+}
+
+pub fn run_ui(runtime: Arc<tokio::runtime::Runtime>) -> eframe::Result<()> {
     eframe::run_native(
         "KinDrive",
-        options,
+        default_native_options(),
         Box::new(|_cc| Ok(Box::new(KinApp::new(Some(runtime))))),
     )
 }

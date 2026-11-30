@@ -2,6 +2,9 @@
 /Code/target
 /Code/runtime
 
+# Local portable data (created by START)
+/KinDriveData
+
 # Runtime data (portable)
 /Code/config/kindrive.toml
 /Code/memory/*.db

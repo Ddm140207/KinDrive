@@ -8,6 +8,8 @@ authors.workspace = true
 [dependencies]
 kin_core = { path = "../kin_core" }
 kin_agent = { path = "../kin_agent" }
+kin_platform = { path = "../kin_platform" }
+kin_runtime = { path = "../kin_runtime" }
 kin_memory = { path = "../kin_memory" }
 kin_tools = { path = "../kin_tools" }
 kin_inference = { path = "../kin_inference" }

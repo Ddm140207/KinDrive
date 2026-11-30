@@ -2325,6 +2325,8 @@ dependencies = [
  "kin_core",
  "kin_inference",
  "kin_memory",
+ "kin_platform",
+ "kin_runtime",
  "kin_tools",
  "serde",
  "serde_json",
