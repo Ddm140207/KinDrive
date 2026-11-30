@@ -89,6 +89,50 @@ or via its GGUF backend today. The 122B GGUF exceeds a 64 GB USB budget. KinDriv
 therefore defaults to a configurable model and keeps Ornith as a future backend
 candidate (an MLX adapter for macOS is a possible future addition).
 
+## Windows Defender false positive
+
+KinDrive is an unsigned binary that can execute shell commands and write files, so
+Windows Defender's ML heuristic may flag it as `Trojan:Win32/Bearfoos.A!ml`.
+This is a **false positive**.
+
+To avoid it entirely, build locally (recommended):
+
+```sh
+cargo build --release
+```
+
+Binaries compiled on your own machine are not flagged. If you use a prebuilt binary
+and Defender blocks it, add an exclusion for the KinDrive folder:
+
+PowerShell (as Administrator):
+```powershell
+Add-MpPreference -ExclusionPath "D:\KinDrive"
+```
+
+Or via Windows Security → Virus & threat protection → Manage settings → Exclusions.
+
+We also submit releases to Microsoft for analysis; until then, local builds are the
+safest option.
+
+## First-run setup (recommended flow)
+
+Instead of copying a prebuilt binary, run the bootstrap wizard on the target
+machine. It installs Rust if needed, builds KinDrive locally, downloads the model,
+prepares the USB tree, and launches:
+
+Windows:
+```powershell
+.\\setup.ps1
+```
+
+Linux/macOS:
+```sh
+./setup.sh
+```
+
+After the first run, the USB is self-contained: just run the launcher and press
+Ctrl+K / Cmd+K.
+
 ## License
 
 MIT
