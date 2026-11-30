@@ -59,6 +59,7 @@ impl Agent {
         self.emit("Exploring project...".into()).await;
         let mut context = String::new();
         if let Some(root) = &project_root {
+            context.push_str(&format!("Project root (use absolute paths): {}\n", root.display()));
             match ProjectContext::discover(root, &[]) {
                 Ok(ctx) => {
                     context = ctx.summary();
@@ -106,13 +107,19 @@ impl Agent {
             self.emit(format!("Iteration {}", task.iterations)).await;
 
             let prompt = format!(
-                "You are KinDrive, an autonomous coding agent. Respond ONLY with valid JSON, no markdown.\n\
+                "You are KinDrive, an autonomous coding agent. Reply with EXACTLY ONE LINE, no other text.\n\
+                 Format: ACTION: <tool_name> | <json_args>   OR   ACTION: done | <summary>\n\
                  Goal: {goal}\n\
                  Project context:\n{context}\n\
                  Available tools:\n{tools_desc}\n\n\
-                 Choose the next action. Output JSON only:\n\
-                 {{\"tool\":\"<tool_name>\",\"args\":{{...}}}} to call a tool, OR\n\
-                 {{\"done\":true,\"summary\":\"<final summary>\"}} when finished."
+                 Rules:\n\
+                 - Use paths relative to the project root WITHOUT the root folder name (e.g. hello.txt).\n\
+                 - If finished, use ACTION: done | <summary>.\n\
+                 Examples:\n\
+                 ACTION: list_files | {{\"path\":\".\",\"max_depth\":2}}\n\
+                 ACTION: write_file | {{\"path\":\"hello.txt\",\"content\":\"Hola\"}}\n\
+                 ACTION: done | Created hello.txt\n\n\
+                 Reply with exactly one ACTION line."
             );
 
             let gen_res = self
@@ -135,26 +142,35 @@ impl Agent {
             };
 
             // Extract JSON from response (handle fences).
-            let json_str = extract_json(&raw);
-            let parsed: Value = match serde_json::from_str(&json_str) {
-                Ok(v) => v,
-                Err(_) => {
-                    self.emit(format!("Non-JSON response: {}", raw.chars().take(200).collect::<String>())).await;
-                    // feed back as context and continue
-                    context.push_str(&format!("\n[agent] non-json: {}", raw));
-                    continue;
-                }
-            };
+            // Parse either ACTION: format or JSON.
+            let (tool_name, args, is_done, summary_text) = parse_action(&raw);
 
-            if parsed.get("done").and_then(|v| v.as_bool()).unwrap_or(false) {
-                done_summary = parsed.get("summary").and_then(|v| v.as_str()).map(String::from);
+            if is_done {
+                done_summary = summary_text;
                 break;
             }
 
-            if let Some(tool_name) = parsed.get("tool").and_then(|v| v.as_str()) {
-                let args = parsed.get("args").cloned().unwrap_or(json!({}));
+            if let Some(tool_name) = tool_name {
+                let mut args = args.unwrap_or(json!({}));
+                if let Some(root) = &project_root {
+                    if let Some(obj) = args.as_object_mut() {
+                        for key in ["path", "root", "cwd"] {
+                            if let Some(v) = obj.get(key).and_then(|v| v.as_str()).map(String::from) {
+                                let mut p = std::path::PathBuf::from(&v);
+                                if p.is_relative() {
+                                    if let Some(name) = root.file_name() {
+                                        if p.components().next().map(|c| c.as_os_str()) == Some(name) {
+                                            p = p.strip_prefix(name).unwrap_or(&p).to_path_buf();
+                                        }
+                                    }
+                                    obj.insert(key.to_string(), json!(root.join(p).to_string_lossy()));
+                                }
+                            }
+                        }
+                    }
+                }
                 self.emit(format!("Tool: {} {}", tool_name, args)).await;
-                let result = self.tools.invoke(tool_name, args).await;
+                let result = self.tools.invoke(&tool_name, args).await;
                 match result {
                     Ok(r) => {
                         context.push_str(&format!("\n[tool:{}] success={} output={}", tool_name, r.success, r.output.chars().take(4000).collect::<String>()));
@@ -165,8 +181,8 @@ impl Agent {
                     }
                 }
             } else {
-                self.emit("Response had no tool/done field.".into()).await;
-                break;
+                self.emit(format!("Could not parse action: {}", raw.chars().take(200).collect::<String>())).await;
+                context.push_str(&format!("\n[agent] unparseable: {}", raw));
             }
         }
 
@@ -229,6 +245,42 @@ impl Agent {
 
 
 // remove trailing junk imports
+fn parse_action(raw: &str) -> (Option<String>, Option<Value>, bool, Option<String>) {
+    let trimmed = raw.trim();
+    // Try ACTION: format first.
+    if let Some(rest) = trimmed.strip_prefix("ACTION:") {
+        let rest = rest.trim();
+        // split on first '|'
+        if let Some(pipe) = rest.find('|') {
+            let name = rest[..pipe].trim().to_string();
+            let payload = rest[pipe + 1..].trim();
+            if name.eq_ignore_ascii_case("done") {
+                return (None, None, true, Some(payload.to_string()));
+            }
+            // payload is json args
+            let args: Option<Value> = serde_json::from_str(payload).ok();
+            return (Some(name), args, false, None);
+        } else {
+            // ACTION: done summary  (no pipe)
+            if rest.to_lowercase().starts_with("done") {
+                let summary = rest[4..].trim().to_string();
+                return (None, None, true, Some(summary));
+            }
+        }
+    }
+    // Fallback: try JSON.
+    let json_str = extract_json(trimmed);
+    if let Ok(v) = serde_json::from_str::<Value>(&json_str) {
+        if v.get("done").and_then(|x| x.as_bool()).unwrap_or(false) {
+            return (None, None, true, v.get("summary").and_then(|x| x.as_str()).map(String::from));
+        }
+        if let Some(name) = v.get("tool").and_then(|x| x.as_str()) {
+            return (Some(name.to_string()), v.get("args").cloned(), false, None);
+        }
+    }
+    (None, None, false, None)
+}
+
 fn extract_json(raw: &str) -> String {
     let trimmed = raw.trim();
     // strip markdown fences
