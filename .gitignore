@@ -14,3 +14,10 @@
 # OS
 .DS_Store
 Thumbs.db
+/config/
+/memory/
+/logs/
+/cache/
+/backups/
+/runtime/
+/target/
