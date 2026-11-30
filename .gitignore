@@ -1,13 +1,16 @@
-/target
-/runtime
-*.pdb
-*.tmp
-config/kindrive.toml
-memory/*.db
-memory/*.db-wal
-memory/*.db-shm
-logs/
-cache/
-backups/
+# Build artifacts
+/Code/target
+/Code/runtime
+
+# Runtime data (portable)
+/Code/config/kindrive.toml
+/Code/memory/*.db
+/Code/memory/*.db-wal
+/Code/memory/*.db-shm
+/Code/logs/
+/Code/cache/
+/Code/backups/
+
+# OS
 .DS_Store
 Thumbs.db

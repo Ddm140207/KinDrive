@@ -3,91 +3,36 @@
 Portable Autonomous AI Coding Agent.
 
 KinDrive lives on a USB drive and turns (almost) any computer into an AI-assisted
-workspace. Connect the drive, run the launcher for your OS, and press **Ctrl+K**
-(Windows/Linux) or **Cmd+K** (macOS) to open the Spotlight-style interface.
+workspace. Connect the drive, run `START`, and press **Ctrl+K** (Windows/Linux) or
+**Cmd+K** (macOS) to open the Spotlight-style interface.
 
-## Status
-
-Phase 1 (Portable Foundation) + partial Phase 2-5 implemented in Rust. Local LLM
-inference is supported via a `llama-cli` subprocess adapter (place the binary in
-`runtime/` and a GGUF model in `models/`). A no-op fallback keeps the agent
-usable for file/project tasks without a model. An optional remote OpenAI-compatible
-provider can be enabled via config + `KINDRIVE_API_KEY`.
-
-## Layout (on the USB drive)
+## Repository layout
 
 ```
 KinDrive/
-  launchers/   windows/ macos/ linux/
-  runtime/     kindrive binaries + optional llama-cli
-  models/      GGUF models
-  engine/
-  memory/      SQLite database (kindrive.db)
-  projects/
-  tools/
-  cache/
-  config/      kindrive.toml
-  logs/
-  backups/
+  README.md          <- you are here
+  START.bat / .ps1   <- build (if needed) and launch
+  Code/              <- all source code (Rust workspace)
+    crates/          <- kin_core, kin_runtime, ..., kin_drive
+    Cargo.toml
+    launchers/       <- per-OS launch scripts
+    scripts/         <- download_model, flash_usb, setup
 ```
 
-## Build
+The USB runtime tree (models, memory, config, ...) is created on first run under
+a portable root (e.g. `D:\KinDrive`) and is NOT part of this repository.
 
-Requires Rust 1.85+.
+## Quick start
 
 ```sh
-cargo build --release
+# Windows
+START.bat
+
+# Linux/macOS
+./START.ps1   # or: cd Code && cargo build --release && ./target/release/kindrive
 ```
 
-The binary is `target/release/kindrive` (or `kindrive.exe` on Windows).
-
-## Run
-
-```sh
-# Initialize a portable tree
-kindrive init --root /path/to/KinDrive
-
-# Show capabilities
-kindrive info
-
-# Headless one-shot task
-kindrive task "Summarize this project" --project /path/to/project
-
-# Interactive UI (default)
-kindrive
-```
-
-## Tests
-
-```sh
-cargo test --workspace
-```
-
-## Architecture
-
-See `docs/architecture.md`.
-
-## Models
-
-KinDrive runs GGUF models via llama.cpp (CPU + optional GPU). Place a `.gguf` file in
-`models/` and set `model_file` in `config/kindrive.toml`.
-
-Recommended open-weights models (GGUF available on Hugging Face):
-
-- **Qwen2.5-Coder-7B-Instruct** (Q4_K_M, ~4.5 GB) — best balance for coding.
-- **DeepSeek-Coder-V2-Lite-Instruct** (Q4, ~9 GB) — stronger, needs more RAM.
-- **Phi-3.5-mini-instruct** (Q4, ~2.5 GB) — small/fast for low-RAM machines.
-
-Use `scripts/download_model.ps1` / `scripts/download_model.sh` to fetch a GGUF.
-
-### Note on Ornith 1.5
-
-The prompt's first candidate, `ornith-ai/Ornith-1.5-9B`, is published by DeepReinforce
-as **MLX** weights (Apple Silicon only) and as a 122B GGUF. There is currently **no
-9B GGUF** suitable for llama.cpp, so KinDrive cannot run Ornith 9B on Windows/Linux
-or via its GGUF backend today. The 122B GGUF exceeds a 64 GB USB budget. KinDrive
-therefore defaults to a configurable model and keeps Ornith as a future backend
-candidate (an MLX adapter for macOS is a possible future addition).
+First run builds the binary and downloads the default model (Qwen2.5-Coder-7B).
 
 ## Windows Defender false positive
 
@@ -95,43 +40,33 @@ KinDrive is an unsigned binary that can execute shell commands and write files, 
 Windows Defender's ML heuristic may flag it as `Trojan:Win32/Bearfoos.A!ml`.
 This is a **false positive**.
 
-To avoid it entirely, build locally (recommended):
+To avoid it entirely, build locally (recommended, which is what `START` does).
 
-```sh
-cargo build --release
-```
+If Defender blocks a prebuilt binary, add an exclusion (as Administrator):
 
-Binaries compiled on your own machine are not flagged. If you use a prebuilt binary
-and Defender blocks it, add an exclusion for the KinDrive folder:
-
-PowerShell (as Administrator):
 ```powershell
 Add-MpPreference -ExclusionPath "D:\KinDrive"
 ```
 
-Or via Windows Security → Virus & threat protection → Manage settings → Exclusions.
+## First-run setup (manual)
 
-We also submit releases to Microsoft for analysis; until then, local builds are the
-safest option.
-
-## First-run setup (recommended flow)
-
-Instead of copying a prebuilt binary, run the bootstrap wizard on the target
-machine. It installs Rust if needed, builds KinDrive locally, downloads the model,
-prepares the USB tree, and launches:
-
-Windows:
 ```powershell
-.\\setup.ps1
+# Windows
+.\\Code\\setup.ps1
+
+# Linux/macOS
+./Code/setup.sh
 ```
 
-Linux/macOS:
-```sh
-./setup.sh
-```
+## Models
 
-After the first run, the USB is self-contained: just run the launcher and press
-Ctrl+K / Cmd+K.
+KinDrive runs GGUF models via llama.cpp. Place a `.gguf` in `models/` and set
+`model_file` in `config/kindrive.toml`.
+
+Recommended: Qwen2.5-Coder-7B-Instruct (Q4_K_M, ~4.7 GB).
+
+Note on Ornith 1.5: no 9B GGUF exists publicly (only MLX for Mac and 122B GGUF),
+so KinDrive defaults to a configurable model.
 
 ## License
 
