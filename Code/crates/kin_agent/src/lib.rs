@@ -241,6 +241,24 @@ impl Agent {
     pub async fn cancel(&self) -> KinResult<()> {
         self.inference.cancel().await
     }
+
+    /// Direct conversational answer: no tool loop, minimal system prompt.
+    pub async fn chat(&self, message: &str) -> KinResult<String> {
+        let resp = self
+            .inference
+            .generate(GenRequest {
+                prompt: message.to_string(),
+                system: Some(
+                    "You are KinDrive, a helpful local coding assistant. Answer briefly and in the same language as the user."
+                        .into(),
+                ),
+                max_tokens: 512,
+                temperature: 0.7,
+                stop: vec![],
+            })
+            .await?;
+        Ok(resp.text.trim().to_string())
+    }
 }
 
 

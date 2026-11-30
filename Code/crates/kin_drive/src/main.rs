@@ -29,6 +29,9 @@ enum Commands {
     /// Show detected platform capabilities.
     Info,
     /// Run a one-shot task headlessly.
+    Chat {
+        message: String,
+    },
     Task {
         goal: String,
         #[arg(long)]
@@ -66,6 +69,14 @@ async fn main() -> anyhow::Result<()> {
             for c in portable_root_candidates() {
                 println!("candidate root: {}", c.display());
             }
+            return Ok(());
+        }
+        Some(Commands::Chat { message }) => {
+            let cfg = load_config(root.clone()).await?;
+            let rt = KinRuntime::start(cfg).await?;
+            let answer = rt.agent().chat(&message).await?;
+            println!("{}", answer);
+            rt.shutdown().await.ok();
             return Ok(());
         }
         Some(Commands::Task { goal, project }) => {
@@ -123,7 +134,9 @@ async fn load_config(root: Option<PathBuf>) -> anyhow::Result<KinConfig> {
     if let Some(r) = root {
         let cfg_path = r.join("config").join("kindrive.toml");
         if cfg_path.exists() {
-            return Ok(KinConfig::load(&cfg_path)?);
+            let mut cfg = KinConfig::load(&cfg_path)?;
+            cfg.storage = kin_core::StoragePaths::from_root(r);
+            return Ok(cfg);
         }
         // init
         let cfg = kcfg::init_portable(r)?;

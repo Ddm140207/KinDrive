@@ -93,9 +93,14 @@ impl KinApp {
     fn poll_messages(&mut self) {
         if let Some(rx) = &mut self.rx {
             while let Ok(msg) = rx.try_recv() {
-                if msg.starts_with("Done:") || msg.starts_with("Error:") || msg == "Task completed." {
+                if let Some(answer) = msg.strip_prefix("ANSWER::") {
+                    self.state.history.push(("assistant".into(), answer.to_string()));
+                    continue;
+                }
+                if msg == "DONE" {
                     self.state.running = false;
                     self.state.status = "Ready".into();
+                    continue;
                 }
                 self.state.history.push(("system".into(), msg));
             }
@@ -117,27 +122,17 @@ impl KinApp {
         let rt = self.runtime.clone();
         if let Some(rt) = rt {
             rt.spawn(async move {
-            if let Some(agent) = agent {
-                let mut a = (*agent).clone();
-                a.event_tx = tx.clone();
-                let limits = kin_core::TaskLimits::default();
-                match a.run_task(goal, None, limits).await {
-                    Ok(task) => {
-                        if let Some(tx) = &a.event_tx {
-                            let _ = tx.send(format!("Done: {:?}", task.state)).await;
-                            if let Some(s) = task.summary {
-                                let _ = tx.send(format!("Summary: {}", s)).await;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        if let Some(tx) = &a.event_tx {
-                            let _ = tx.send(format!("Error: {}", e)).await;
-                        }
+                if let Some(agent) = agent {
+                    let msg = match agent.chat(&goal).await {
+                        Ok(answer) => format!("ANSWER::{}", answer),
+                        Err(e) => format!("Error: {}", e),
+                    };
+                    if let Some(tx) = tx {
+                        let _ = tx.send(msg).await;
+                        let _ = tx.send("DONE".into()).await;
                     }
                 }
-            }
-        });
+            });
         }
     }
 
