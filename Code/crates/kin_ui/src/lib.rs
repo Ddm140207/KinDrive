@@ -51,13 +51,13 @@ pub struct KinApp {
     db: Option<Arc<Database>>,
     rx: Option<mpsc::Receiver<String>>,
     tx: Option<mpsc::Sender<String>>,
-    runtime: Arc<tokio::runtime::Runtime>,
+    runtime: Option<Arc<tokio::runtime::Runtime>>,
     logo: Option<egui::TextureHandle>,
     logo_loaded: bool,
 }
 
 impl KinApp {
-    pub fn new(runtime: Arc<tokio::runtime::Runtime>) -> Self {
+    pub fn new(runtime: Option<Arc<tokio::runtime::Runtime>>) -> Self {
         Self {
             state: UiState::default(),
             agent: None,
@@ -103,7 +103,8 @@ impl KinApp {
         let agent = self.agent.clone();
         let tx = self.tx.clone();
         let rt = self.runtime.clone();
-        rt.spawn(async move {
+        if let Some(rt) = rt {
+            rt.spawn(async move {
             if let Some(agent) = agent {
                 let mut a = (*agent).clone();
                 a.event_tx = tx.clone();
@@ -125,6 +126,7 @@ impl KinApp {
                 }
             }
         });
+        }
     }
 
     fn read_file(&mut self) {
@@ -135,15 +137,25 @@ impl KinApp {
         let rt = self.runtime.clone();
         let path = self.state.file_path.clone();
         let tx = self.tx.clone();
-        rt.spawn(async move {
-            if let Some(agent) = agent {
-                if let Ok(r) = agent.tools.invoke("read_file", serde_json::json!({"path": path})).await {
-                    if let Some(tx) = tx {
-                        let _ = tx.send(format!("FILE_CONTENT::{}", r.output)).await;
+        if let Some(rt) = rt {
+            rt.spawn(async move {
+                if let Some(agent) = agent {
+                    if let Ok(r) = agent.tools.invoke("read_file", serde_json::json!({"path": path})).await {
+                        if let Some(tx) = tx {
+                            let _ = tx.send(format!("FILE_CONTENT::{}", r.output)).await;
+                        }
                     }
                 }
-            }
-        });
+            });
+        }
+    }
+}
+
+impl Drop for KinApp {
+    fn drop(&mut self) {
+        if let Some(rt) = self.runtime.take() {
+            std::mem::forget(rt);
+        }
     }
 }
 
@@ -288,6 +300,6 @@ pub fn run_ui(runtime: Arc<tokio::runtime::Runtime>) -> eframe::Result<()> {
     eframe::run_native(
         "KinDrive",
         options,
-        Box::new(|_cc| Ok(Box::new(KinApp::new(runtime)))),
+        Box::new(|_cc| Ok(Box::new(KinApp::new(Some(runtime))))),
     )
 }

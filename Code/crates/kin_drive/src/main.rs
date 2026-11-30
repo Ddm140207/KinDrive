@@ -99,7 +99,7 @@ async fn main() -> anyhow::Result<()> {
     let agent = rt.agent();
     let db = rt.db.clone();
     let ui_runtime = Arc::new(tokio::runtime::Runtime::new()?);
-    let mut app = kin_ui::KinApp::new(ui_runtime.clone());
+    let mut app = kin_ui::KinApp::new(Some(ui_runtime.clone()));
     app.wire(Arc::new(agent), db);
 
     // Hotkey listener thread -> show window? eframe already open. Just run.
