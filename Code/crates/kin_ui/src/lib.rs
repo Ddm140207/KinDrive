@@ -52,6 +52,8 @@ pub struct KinApp {
     rx: Option<mpsc::Receiver<String>>,
     tx: Option<mpsc::Sender<String>>,
     runtime: Arc<tokio::runtime::Runtime>,
+    logo: Option<egui::TextureHandle>,
+    logo_loaded: bool,
 }
 
 impl KinApp {
@@ -63,6 +65,8 @@ impl KinApp {
             rx: None,
             tx: None,
             runtime,
+            logo: None,
+            logo_loaded: false,
         }
     }
 
@@ -145,6 +149,16 @@ impl KinApp {
 
 impl eframe::App for KinApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.logo_loaded {
+            self.logo_loaded = true;
+            let bytes = include_bytes!("../../../assets/logo.png");
+            if let Ok(img) = image::load_from_memory(bytes) {
+                let size = [img.width() as usize, img.height() as usize];
+                let rgba = img.to_rgba8();
+                let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_flat_samples().as_slice());
+                self.logo = Some(ctx.load_texture("logo", color_image, egui::TextureOptions::LINEAR));
+            }
+        }
         self.poll_messages();
 
         // Handle file content messages
@@ -161,6 +175,9 @@ impl eframe::App for KinApp {
             .frame(egui::Frame::default().fill(glass_fill).stroke(glass_stroke).rounding(egui::Rounding::same(12)).inner_margin(egui::Margin::symmetric(12, 8)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    if let Some(tex) = &self.logo {
+                        ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(28.0, 28.0)));
+                    }
                     ui.label(egui::RichText::new("KinDrive").strong().size(18.0));
                     ui.add_space(20.0);
                     for (label, tab) in [("Chat", Tab::Chat), ("Files", Tab::Files), ("Settings", Tab::Settings)] {

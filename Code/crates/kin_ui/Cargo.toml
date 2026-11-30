@@ -13,6 +13,7 @@ kin_tools = { path = "../kin_tools" }
 kin_inference = { path = "../kin_inference" }
 eframe = { workspace = true }
 egui = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

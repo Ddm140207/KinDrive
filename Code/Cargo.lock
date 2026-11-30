@@ -2320,6 +2320,7 @@ dependencies = [
  "chrono",
  "eframe",
  "egui",
+ "image",
  "kin_agent",
  "kin_core",
  "kin_inference",
