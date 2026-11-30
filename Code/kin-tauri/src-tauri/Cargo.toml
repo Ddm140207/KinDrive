@@ -1,0 +1,35 @@
+[package]
+name = "kindrive"
+version = "0.1.0"
+description = "KinDrive - Portable Autonomous AI Coding Agent"
+authors = ["you"]
+license = ""
+repository = ""
+edition = "2024"
+rust-version = "1.92"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "kindrive_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-log = "2"
+kin_core = { path = "../../crates/kin_core" }
+kin_config = { path = "../../crates/kin_config" }
+kin_platform = { path = "../../crates/kin_platform" }
+kin_memory = { path = "../../crates/kin_memory" }
+kin_security = { path = "../../crates/kin_security" }
+kin_tools = { path = "../../crates/kin_tools" }
+kin_agent = { path = "../../crates/kin_agent" }
+kin_runtime = { path = "../../crates/kin_runtime" }
+kin_inference = { path = "../../crates/kin_inference" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

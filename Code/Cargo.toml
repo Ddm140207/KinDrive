@@ -22,6 +22,7 @@ members = [
     "crates/kin_ui",
     "crates/kin_runtime",
     "crates/kin_drive",  # binary entry point / launcher core
+    "kin-tauri/src-tauri",
 ]
 default-members = ["crates/kin_drive"]
 
