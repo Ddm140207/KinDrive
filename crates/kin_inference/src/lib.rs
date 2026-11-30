@@ -79,30 +79,40 @@ impl InferenceBackend for SubprocessBackend {
         if !self.is_available().await {
             return Err(KinError::ResourceUnavailable("model or binary missing".into()));
         }
-        let mut full_prompt = String::new();
+        // Build command with optional system prompt.
+        let mut cmd = tokio::process::Command::new(&self.binary);
+        cmd.arg("-m").arg(&self.model);
         if let Some(sys) = &req.system {
-            full_prompt.push_str(sys);
-            full_prompt.push_str("\n\n");
+            cmd.arg("-sys").arg(sys);
         }
-        full_prompt.push_str(&req.prompt);
-
-        let output = tokio::process::Command::new(&self.binary)
-            .arg("-m")
-            .arg(&self.model)
-            .arg("-p")
-            .arg(&full_prompt)
-            .arg("-n")
-            .arg(req.max_tokens.to_string())
-            .arg("--temp")
-            .arg(req.temperature.to_string())
-            .arg("-c")
-            .arg(self.ctx_size.to_string())
-            .arg("-ngl")
-            .arg(self.gpu_layers.to_string())
-            .output()
-            .await
-            .map_err(|e| KinError::Inference(e.to_string()))?;
-        let text = String::from_utf8_lossy(&output.stdout).to_string();
+        cmd.arg("-p").arg(&req.prompt)
+            .arg("-n").arg(req.max_tokens.to_string())
+            .arg("--temp").arg(req.temperature.to_string())
+            .arg("-c").arg(self.ctx_size.to_string())
+            .arg("-ngl").arg(self.gpu_layers.to_string())
+            .arg("--single-turn")
+            .arg("--simple-io")
+            .arg("--no-display-prompt")
+            .arg("--no-perf")
+            .arg("--log-disable");
+        let output = cmd.output().await.map_err(|e| KinError::Inference(e.to_string()))?;
+        let raw = String::from_utf8_lossy(&output.stdout).to_string();
+        // Extract the generated text: drop everything after timing/exit markers.
+        let mut text = raw.clone();
+        for marker in ["[ Prompt:", "Exiting"] {
+            if let Some(i) = text.find(marker) {
+                text.truncate(i);
+            }
+        }
+        // Remove the echoed prompt if present.
+        let prompt = &req.prompt;
+        if let Some(i) = text.find(prompt) {
+            text = text[i + prompt.len()..].to_string();
+        } else if let Some(i) = text.rfind('>') {
+            text = text[i + 1..].to_string();
+        }
+        // Remove leading "> " marker if any.
+        let text = text.trim_start_matches('>').trim().to_string();
         Ok(GenResponse {
             text,
             tokens_used: None,

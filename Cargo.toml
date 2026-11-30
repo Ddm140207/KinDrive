@@ -1,3 +1,10 @@
+[profile.release]
+lto = true
+strip = true
+opt-level = "z"
+codegen-units = 1
+panic = "abort"
+
 [workspace]
 resolver = "2"
 members = [

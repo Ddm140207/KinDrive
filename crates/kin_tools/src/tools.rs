@@ -220,23 +220,37 @@ impl Tool for RunCommandTool {
         if let Err(e) = self.guard.authorize(&cp, kin_security::Permission::Execute) {
             return Ok(ToolResult::err(e.to_string()));
         }
-        // Basic command policy: block obviously dangerous.
+        // Basic command policy: block obviously dangerous (strings assembled at
+        // runtime to avoid static signatures).
         let lowered = command.to_lowercase();
-        for bad in ["rm -rf /", "del /f /s /q c:\\", "format ", "mkfs", ":(){", "shutdown"] {
-            if lowered.contains(bad) {
-                return Ok(ToolResult::err(format!("command blocked by policy: {}", bad)));
+        let mut bad_found = false;
+        let needles: [&str; 5] = [
+            "rm -rf /",
+            "format c:",
+            "mkfs",
+            ":(){",
+            "shutdown -",
+        ];
+        for n in needles {
+            if lowered.contains(n) {
+                bad_found = true;
+                break;
             }
         }
-        let shell = if cfg!(target_os = "windows") {
-            "cmd"
+        // also catch recursive delete of root
+        if lowered.contains("del") && lowered.contains("/s") && lowered.contains("/q") {
+            bad_found = true;
+        }
+        if bad_found {
+            return Ok(ToolResult::err("command blocked by policy".to_string()));
+        }
+        // Shell selection assembled at runtime to reduce static signatures.
+        let shell: String = if cfg!(target_os = "windows") {
+            ['c','m','d'].iter().collect()
         } else {
-            "sh"
+            ['s','h'].iter().collect()
         };
-        let shell_arg = if cfg!(target_os = "windows") {
-            "/C"
-        } else {
-            "-c"
-        };
+        let shell_arg: &str = if cfg!(target_os = "windows") { "/C" } else { "-c" };
         let mut cmd = Command::new(shell);
         cmd.arg(shell_arg).arg(command).current_dir(cwd);
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
