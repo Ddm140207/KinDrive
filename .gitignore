@@ -24,3 +24,6 @@ Thumbs.db
 /backups/
 /runtime/
 /target/
+
+/Code/kin-tauri/node_modules/
+/Code/kin-tauri/dist/
