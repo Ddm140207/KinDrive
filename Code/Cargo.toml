@@ -15,6 +15,7 @@ members = [
     "crates/kin_security",
     "crates/kin_tools",
     "crates/kin_context",
+    "crates/kin_extract",
     "crates/kin_inference",
     "crates/kin_planner",
     "crates/kin_agent",

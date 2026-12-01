@@ -1,0 +1,22 @@
+[package]
+name = "kin_extract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+kin_core = { path = "../kin_core" }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+# PDF text extraction (pure Rust)
+pdf-extract = "0.7"
+# Spreadsheets (xlsx, xls, ods, xlsb)
+calamine = "0.39"
+# DOCX/PPTX/XLSX are zip + xml
+zip = { version = "2", default-features = false, features = ["deflate"] }
+quick-xml = "0.36"
+
+[dev-dependencies]
+tempfile = { workspace = true }

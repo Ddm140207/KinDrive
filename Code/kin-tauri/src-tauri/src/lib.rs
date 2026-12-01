@@ -178,6 +178,22 @@ async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Resul
 }
 
 #[tauri::command]
+async fn extract_file(path: String) -> Result<String, String> {
+    let p = std::path::Path::new(&path);
+    match kin_extract::extract(p) {
+        Ok(doc) => {
+            let md = if doc.markdown.trim().is_empty() { doc.text } else { doc.markdown };
+            if md.trim().is_empty() {
+                Err("no text found (the file may be scanned or image-only)".into())
+            } else {
+                Ok(md)
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[tauri::command]
 async fn read_attachment(path: String) -> Result<String, String> {
     let p = std::path::Path::new(&path);
     let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
@@ -227,7 +243,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             chat, run_task, set_project_root, list_models, list_projects, read_file, read_attachment,
-            switch_model, get_settings, save_provider
+            extract_file, switch_model, get_settings, save_provider
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -33,4 +33,5 @@ kin_tools = { path = "../../crates/kin_tools" }
 kin_agent = { path = "../../crates/kin_agent" }
 kin_runtime = { path = "../../crates/kin_runtime" }
 kin_inference = { path = "../../crates/kin_inference" }
+kin_extract = { path = "../../crates/kin_extract" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

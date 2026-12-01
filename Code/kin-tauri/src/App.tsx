@@ -50,9 +50,16 @@ const QUICK_ACTIONS = [
 
 const TEXT_EXT = new Set(['txt','md','markdown','json','csv','tsv','rs','ts','tsx','js','jsx','py','go','java','c','cpp','cc','h','hpp','cs','rb','php','swift','kt','kts','html','htm','css','scss','less','yaml','yml','toml','xml','sql','sh','bash','bat','ps1','log','ini','cfg','env','gitignore','dockerfile']);
 
+const EXTRACT_EXT = new Set(['pdf','xlsx','xls','ods','xlsb','docx']);
+
 function isTextFile(name: string): boolean {
   const ext = name.split('.').pop()?.toLowerCase() || '';
   return TEXT_EXT.has(ext);
+}
+
+function isExtractable(name: string): boolean {
+  const ext = name.split('.').pop()?.toLowerCase() || '';
+  return EXTRACT_EXT.has(ext);
 }
 
 const OPENROUTER_MODELS = [
@@ -204,8 +211,14 @@ export default function App() {
       for (const p of paths) {
         const name = p.split(/[\\/]/).pop() || p;
         let content: string | undefined;
-        if (isTextFile(name)) {
-          try { content = await invoke<string>('read_attachment', { path: p }); } catch {}
+        try {
+          if (isExtractable(name)) {
+            content = await invoke<string>('extract_file', { path: p });
+          } else if (isTextFile(name)) {
+            content = await invoke<string>('read_attachment', { path: p });
+          }
+        } catch (err) {
+          content = `[Could not extract ${name}: ${err}]`;
         }
         items.push({ name, path: p, content });
       }
