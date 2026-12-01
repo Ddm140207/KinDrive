@@ -39,6 +39,23 @@ async fn list_models(state: tauri::State<'_, AppState>) -> Result<Vec<String>, S
 }
 
 #[tauri::command]
+async fn list_projects(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    let config = state.config.lock().unwrap();
+    let projects_dir = config.storage.projects.clone();
+    drop(config);
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&projects_dir) {
+        for e in entries.flatten() {
+            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                out.push(e.file_name().to_string_lossy().to_string());
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+#[tauri::command]
 async fn read_file(path: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let result = state.tools.invoke("read_file", serde_json::json!({"path": path})).await
         .map_err(|e| e.to_string())?;
@@ -91,7 +108,7 @@ pub fn run() {
             let _ = rt;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![chat, list_models, read_file, switch_model])
+        .invoke_handler(tauri::generate_handler![chat, list_models, list_projects, read_file, switch_model])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
