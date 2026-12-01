@@ -178,6 +178,17 @@ async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Resul
 }
 
 #[tauri::command]
+async fn read_attachment(path: String) -> Result<String, String> {
+    let p = std::path::Path::new(&path);
+    let meta = std::fs::metadata(p).map_err(|e| e.to_string())?;
+    if meta.len() > 2_000_000 {
+        return Err("file too large (max 2 MB)".into());
+    }
+    let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    String::from_utf8(bytes).map_err(|_| "not a UTF-8 text file".into())
+}
+
+#[tauri::command]
 async fn read_file(path: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let tools = state.tools.lock().unwrap().clone();
     let result = tools
@@ -215,8 +226,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            chat, run_task, set_project_root, list_models, list_projects, read_file, switch_model,
-            get_settings, save_provider
+            chat, run_task, set_project_root, list_models, list_projects, read_file, read_attachment,
+            switch_model, get_settings, save_provider
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

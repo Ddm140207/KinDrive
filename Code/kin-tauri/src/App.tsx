@@ -5,7 +5,7 @@ import logoDark from './assets/logo.png';
 import logoWhite from './assets/logo-white.png';
 
 interface Message { role: 'user' | 'assistant' | 'system'; content: string; }
-interface Attachment { name: string; path?: string; }
+interface Attachment { name: string; path?: string; content?: string; }
 interface Settings {
   model_file: string;
   extra_models: string[];
@@ -48,6 +48,13 @@ const QUICK_ACTIONS = [
     prompt: 'Write documentation for the following module. Include a summary, public API signatures, parameters, return values, and usage examples.\n\n```\n\n```' },
 ];
 
+const TEXT_EXT = new Set(['txt','md','markdown','json','csv','tsv','rs','ts','tsx','js','jsx','py','go','java','c','cpp','cc','h','hpp','cs','rb','php','swift','kt','kts','html','htm','css','scss','less','yaml','yml','toml','xml','sql','sh','bash','bat','ps1','log','ini','cfg','env','gitignore','dockerfile']);
+
+function isTextFile(name: string): boolean {
+  const ext = name.split('.').pop()?.toLowerCase() || '';
+  return TEXT_EXT.has(ext);
+}
+
 const OPENROUTER_MODELS = [
   'anthropic/claude-3.5-sonnet',
   'anthropic/claude-3.5-haiku',
@@ -71,7 +78,6 @@ export default function App() {
   const [activeProject, setActiveProject] = useState<string>('');
   const [recentChats, setRecentChats] = useState<string[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [mode, setMode] = useState('Default');
   const [reasoning, setReasoning] = useState('Default');
   const [searchQuery, setSearchQuery] = useState('');
   const [filePath, setFilePath] = useState('');
@@ -85,6 +91,9 @@ export default function App() {
   const [agentMode, setAgentMode] = useState(false);
   const [activity, setActivity] = useState<string[]>([]);
   const [activeTask, setActiveTask] = useState(false);
+  const [booting, setBooting] = useState(true);
+  const [firstRun, setFirstRun] = useState(false);
+  const hasRun = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -93,6 +102,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBooting(false), 650);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -133,7 +147,11 @@ export default function App() {
     const text = (override ?? input).trim();
     if ((!text && attachments.length === 0) || running) return;
     const ctx = activeProject ? `\n\n[Project: ${activeProject}]` : '';
-    const att = attachments.length ? `\n\n[Attached: ${attachments.map(a => a.name).join(', ')}]` : '';
+    const att = attachments.length
+      ? attachments.map(a => a.content
+          ? `\n\n--- File: ${a.name} ---\n${a.content.slice(0, 12000)}`
+          : `\n\n[Attached (binary, cannot read as text): ${a.name}]`).join('')
+      : '';
     const full = text + att + ctx;
     setInput('');
     setAttachments([]);
@@ -141,6 +159,7 @@ export default function App() {
     if (text) saveRecent([text, ...recentChats.filter(c => c !== text)].slice(0, 30));
     setRunning(true);
     setActivity([]);
+    if (!hasRun.current) { setFirstRun(true); hasRun.current = true; }
     try {
       if (agentMode) {
         setActiveTask(true);
@@ -166,6 +185,7 @@ export default function App() {
       setMessages(prev => [...prev, { role: 'system', content: `Error: ${e}` }]);
     } finally {
       setRunning(false);
+      setFirstRun(false);
     }
   };
 
@@ -179,11 +199,17 @@ export default function App() {
   const attachFiles = async () => {
     try {
       const picked = await open({ multiple: true, directory: false }) as string | string[] | null;
-      if (Array.isArray(picked)) {
-        setAttachments(prev => [...prev, ...picked.map((p: string) => ({ name: p.split(/[\\/]/).pop() || p, path: p }))]);
-      } else if (typeof picked === 'string') {
-        setAttachments(prev => [...prev, { name: picked.split(/[\\/]/).pop() || picked, path: picked }]);
+      const paths: string[] = Array.isArray(picked) ? picked : typeof picked === 'string' ? [picked] : [];
+      const items: Attachment[] = [];
+      for (const p of paths) {
+        const name = p.split(/[\\/]/).pop() || p;
+        let content: string | undefined;
+        if (isTextFile(name)) {
+          try { content = await invoke<string>('read_attachment', { path: p }); } catch {}
+        }
+        items.push({ name, path: p, content });
       }
+      setAttachments(prev => [...prev, ...items]);
     } catch (e) { console.error(e); }
   };
 
@@ -232,6 +258,17 @@ export default function App() {
 
   const filteredRecent = recentChats.filter(c => c.toLowerCase().includes(searchQuery.toLowerCase()));
   const inProject = projects.find(p => activeProject.endsWith(p)) || '';
+
+  if (booting) {
+    return (
+      <div className="splash">
+        <img src={logo} alt="KinDrive" />
+        <h1>KinDrive</h1>
+        <p>Loading runtime…</p>
+        <span className="splash-bar"><span /></span>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -330,12 +367,6 @@ export default function App() {
                       </select>
                       {I.chevron}
                     </div>
-                    <div className="pill">
-                      <select value={mode} onChange={e => setMode(e.target.value)}>
-                        <option>Default</option><option>Fast</option><option>Balanced</option><option>Deep</option>
-                      </select>
-                      {I.chevron}
-                    </div>
                     <div className="pill hide-sm">
                       <select value={reasoning} onChange={e => setReasoning(e.target.value)}>
                         <option>Default</option><option>Low</option><option>High</option>
@@ -372,7 +403,7 @@ export default function App() {
                     <div className="msg-body">{m.content}</div>
                   </div>
                 ))}
-                {running && <div className="msg assistant"><div className="msg-avatar">K</div><div className="msg-body"><span className="spinner" /> {agentMode ? 'Working…' : 'Thinking…'}</div></div>}
+                {running && <div className="msg assistant"><div className="msg-avatar">K</div><div className="msg-body"><span className="spinner" /> {firstRun ? 'Loading model (first run can take a few seconds)…' : agentMode ? 'Working…' : 'Thinking…'}</div></div>}
                 {agentMode && activity.length > 0 && (
                   <div className="activity-panel">
                     <div className="activity-title">{activeTask ? <span className="spinner" /> : null} Activity</div>
@@ -406,7 +437,6 @@ export default function App() {
                       <button className="icon-btn" title="Attach files" onClick={attachFiles}>{I.plus}</button>
                       <button className={`pill toggle ${agentMode ? 'on' : ''}`} onClick={() => setAgentMode(!agentMode)} title="Agent mode: run tools autonomously">Agent</button>
                       <div className="pill"><span className="pill-dot" /><select value={selectedModel} onChange={e => switchModel(e.target.value)}>{models.map(m => <option key={m} value={m}>{shortModel(m)}</option>)}</select>{I.chevron}</div>
-                      <div className="pill"><select value={mode} onChange={e => setMode(e.target.value)}><option>Default</option><option>Fast</option><option>Balanced</option><option>Deep</option></select>{I.chevron}</div>
                       <div className="pill hide-sm"><select value={reasoning} onChange={e => setReasoning(e.target.value)}><option>Default</option><option>Low</option><option>High</option></select>{I.chevron}</div>
                     </div>
                     <button className="send-btn" disabled={running || (!input.trim() && attachments.length === 0)} onClick={() => sendMessage()}>{running ? <span className="spinner" /> : I.send}</button>
