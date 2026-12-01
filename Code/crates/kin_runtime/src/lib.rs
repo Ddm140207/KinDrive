@@ -99,26 +99,33 @@ pub fn select_inference(config: &KinConfig, caps: &Capabilities) -> InferenceEng
     // If model file configured and exists
     if let Some(mf) = &config.model_file {
         let model_path = config.storage.models.join(mf);
-        // Look for llama-cli binary in runtime/
-        let bin_candidates = [
-            config.storage.runtime.join("llama-cli"),
-            config.storage.runtime.join("llama-cli.exe"),
-            config.storage.tools.join("llama-cli"),
-        ];
-        for bin in &bin_candidates {
+        let gpu_layers = if config.use_gpu && !caps.gpus.is_empty() { 99 } else { 0 };
+        let ctx = if caps.total_ram_bytes >= 16 * 1024 * 1024 * 1024 { 8192 } else { 4096 };
+
+        // Preferred: persistent llama-server (loads model once, no console window).
+        for bin in [
+            config.storage.runtime.join("llama-server.exe"),
+            config.storage.runtime.join("llama-server"),
+        ] {
             if bin.exists() && model_path.exists() {
-                let gpu_layers = if config.use_gpu && !caps.gpus.is_empty() {
-                    99
-                } else {
-                    0
-                };
-                let ctx = if caps.total_ram_bytes >= 16 * 1024 * 1024 * 1024 {
-                    8192
-                } else {
-                    4096
-                };
+                return InferenceEngine::new(Arc::new(kin_inference::LlamaServerBackend::new(
+                    bin,
+                    model_path,
+                    9123,
+                    ctx,
+                    gpu_layers,
+                )));
+            }
+        }
+
+        // Fallback: one-shot llama-cli process per request.
+        for bin in [
+            config.storage.runtime.join("llama-cli.exe"),
+            config.storage.runtime.join("llama-cli"),
+        ] {
+            if bin.exists() && model_path.exists() {
                 return InferenceEngine::new(Arc::new(kin_inference::SubprocessBackend {
-                    binary: bin.clone(),
+                    binary: bin,
                     model: model_path,
                     ctx_size: ctx,
                     gpu_layers,

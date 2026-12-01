@@ -5,8 +5,10 @@ use kin_core::{KinError, KinResult, RuntimeProfile};
 use kin_platform::Capabilities;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -94,7 +96,14 @@ impl InferenceBackend for SubprocessBackend {
             .arg("--simple-io")
             .arg("--no-display-prompt")
             .arg("--no-perf")
-            .arg("--log-disable");
+            .arg("--log-disable")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            // Hide the console window that would otherwise flash on every call.
+            cmd.creation_flags(0x08000000);
+        }
         let output = cmd.output().await.map_err(|e| KinError::Inference(e.to_string()))?;
         let raw = String::from_utf8_lossy(&output.stdout).to_string();
         // Extract the generated text: drop everything after timing/exit markers.
@@ -122,6 +131,145 @@ impl InferenceBackend for SubprocessBackend {
                 "error".into()
             },
         })
+    }
+}
+
+/// Persistent llama.cpp server backend: loads the model once and keeps it
+/// running in the background, serving OpenAI-compatible requests over HTTP.
+pub struct LlamaServerBackend {
+    pub binary: PathBuf,
+    pub model: PathBuf,
+    pub port: u16,
+    pub ctx_size: u32,
+    pub gpu_layers: i32,
+    child: Mutex<Option<tokio::process::Child>>,
+    ready: AtomicBool,
+    client: reqwest::Client,
+}
+
+impl LlamaServerBackend {
+    pub fn new(binary: PathBuf, model: PathBuf, port: u16, ctx_size: u32, gpu_layers: i32) -> Self {
+        Self {
+            binary,
+            model,
+            port,
+            ctx_size,
+            gpu_layers,
+            child: Mutex::new(None),
+            ready: AtomicBool::new(false),
+            client: reqwest::Client::new(),
+        }
+    }
+
+    fn base(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
+    }
+
+    async fn ensure_started(&self) -> KinResult<()> {
+        let mut guard = self.child.lock().await;
+        if guard.is_some() && self.ready.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        if guard.is_none() {
+            let mut cmd = tokio::process::Command::new(&self.binary);
+            cmd.arg("-m")
+                .arg(&self.model)
+                .arg("--host")
+                .arg("127.0.0.1")
+                .arg("--port")
+                .arg(self.port.to_string())
+                .arg("-c")
+                .arg(self.ctx_size.to_string())
+                .arg("-ngl")
+                .arg(self.gpu_layers.to_string())
+                .arg("--no-webui")
+                .kill_on_drop(true)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(windows)]
+            {
+                cmd.creation_flags(0x08000000);
+            }
+            let child = cmd
+                .spawn()
+                .map_err(|e| KinError::Inference(format!("llama-server spawn: {e}")))?;
+            *guard = Some(child);
+        }
+        drop(guard);
+
+        // Wait for the server to become ready (model load can take a while).
+        for _ in 0..240 {
+            if let Ok(resp) = self.client.get(format!("{}/health", self.base())).send().await {
+                if resp.status().is_success() {
+                    self.ready.store(true, Ordering::Relaxed);
+                    return Ok(());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        Err(KinError::Inference("llama-server did not become ready".into()))
+    }
+}
+
+#[async_trait]
+impl InferenceBackend for LlamaServerBackend {
+    fn name(&self) -> &str {
+        "llama.cpp (server)"
+    }
+    async fn is_available(&self) -> bool {
+        self.binary.exists() && self.model.exists()
+    }
+    async fn generate(&self, req: GenRequest) -> KinResult<GenResponse> {
+        self.ensure_started().await?;
+        let mut messages = Vec::new();
+        if let Some(sys) = &req.system {
+            messages.push(serde_json::json!({"role": "system", "content": sys}));
+        }
+        messages.push(serde_json::json!({"role": "user", "content": req.prompt}));
+        let body = serde_json::json!({
+            "messages": messages,
+            "max_tokens": req.max_tokens,
+            "temperature": req.temperature,
+        });
+        let resp = self
+            .client
+            .post(format!("{}/v1/chat/completions", self.base()))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| KinError::Inference(e.to_string()))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let text = resp.text().await.unwrap_or_default();
+            return Err(KinError::Inference(format!("server {status}: {text}")));
+        }
+        let json: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| KinError::Inference(e.to_string()))?;
+        let text = json
+            .get("choices")
+            .and_then(|c| c.get(0))
+            .and_then(|c| c.get("message"))
+            .and_then(|m| m.get("content"))
+            .and_then(|c| c.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        Ok(GenResponse {
+            text,
+            tokens_used: None,
+            finish_reason: "stop".into(),
+        })
+    }
+    async fn unload(&self) -> KinResult<()> {
+        let mut guard = self.child.lock().await;
+        if let Some(child) = guard.as_mut() {
+            let _ = child.kill().await;
+        }
+        *guard = None;
+        self.ready.store(false, Ordering::Relaxed);
+        Ok(())
     }
 }
 

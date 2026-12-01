@@ -241,10 +241,22 @@ body {
   font-weight: 500;
 }
 .pill select {
-  border: none; background: transparent; color: inherit;
-  font: inherit; outline: none; cursor: pointer; padding-right: 2px;
-  max-width: 120px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  cursor: pointer;
+  padding: 0 2px 0 0;
+  margin: 0;
+  max-width: 140px;
+  /* Hide the native dropdown arrow so only the SVG chevron shows. */
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
 }
+.pill select::-ms-expand { display: none; }
+.pill > svg { flex: 0 0 auto; opacity: 0.7; pointer-events: none; }
 .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: #23c343; }
 .pill.toggle { cursor: pointer; user-select: none; font-weight: 600; }
 .pill.toggle.on { background: var(--primary); color: #fff; border-color: var(--primary); }
