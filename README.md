@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Code/assets/logo.png" alt="KinDrive" width="120" />
+  <img src="Code/assets/banner.jpg" alt="KinDrive" width="100%" />
 </p>
 
 <h1 align="center">KinDrive</h1>
