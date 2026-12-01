@@ -11,7 +11,9 @@ rust-version = "1.92"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [features]
-default = []
+# Embed the built frontend into the binary (required for plain `cargo build --release`).
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 ocr = ["kin_extract/ocr"]
 
 [lib]
