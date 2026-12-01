@@ -9,7 +9,7 @@ base de conocimiento interna (RAG).
 |---|---|
 | Datasets gratuitos descargados (HumanEval, MBPP, GSM8K, AQuA) | Hecho |
 | Script de teacher responses (Gemini) | Hecho (`scripts/generate_teacher.py`) |
-| Generación real con frontier | **Bloqueado**: la Gemini API devuelve `402 Payment Required` (créditos prepagados de AI Studio agotados). Vertex AI devuelve 404 para los modelos en este proyecto. |
+| Generación real con frontier | **Hecha por el asistente (muestra)**: `data/teacher_manual.jsonl` con 20 respuestas de alta calidad (HumanEval, MBPP, GSM8K, AQuA). La API Gemini devuelve `402` y Vertex `404` en `mako-516122`, así que la generación masiva por API queda pendiente de habilitar créditos/Model Garden. |
 | Fine-tuning LoRA | Script listo (`scripts/finetune_lora.py`) |
 | Evaluación local | Script listo (`scripts/evaluate.py`) |
 | RAG interno | Implementado en Rust (`search_knowledge`, `kindrive-cli ingest/search`) |
@@ -38,6 +38,20 @@ Salida: `data/teacher.jsonl` con `{source, id, prompt, response}`.
 > (<https://ai.studio/projects>) o habilitar los modelos de Gemini en Vertex AI
 > (Model Garden) para tu proyecto. El pipeline está listo para cuando haya
 > créditos.
+
+### Muestra generada por el asistente
+
+`data/teacher_manual.jsonl` contiene 20 respuestas de alta calidad escritas
+directamente por el asistente (no por una API), cubriendo:
+
+- 5 HumanEval (código con tests)
+- 5 MBPP (funciones Python)
+- 5 GSM8K (matemáticas paso a paso)
+- 5 AQuA (razonamiento con opción múltiple)
+
+Se generan con `scripts/merge_manual.py` a partir de `samples.json` y
+`manual_responses.json`. Sirve para validar el pipeline; para un fine-tune real
+hacen falta cientos o miles de ejemplos.
 
 ## 3. Fine-tuning LoRA
 
