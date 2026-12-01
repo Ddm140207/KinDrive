@@ -7,10 +7,30 @@ possible (no external binaries, small footprint, works on a "potato").
 
 | Format | Crate | Output | Notes |
 |---|---|---|---|
-| PDF | `pdf-extract` 0.7 | text + markdown | Pure Rust, no native lib. Scanned PDFs need OCR. |
+| PDF (layout) | `pdf-inspector` 1.x | Markdown with headings/tables | Pure Rust (`lopdf`), default feature `pdf-layout`. Detects scanned pages. |
+| PDF (fallback) | `pdf-extract` 0.7 | text + markdown | Pure Rust, used when layout extraction yields nothing. |
 | XLSX/XLS/ODS/XLSB | `calamine` 0.39 | markdown table + TSV text | Pure Rust, fast, small. |
 | DOCX | `zip` + `quick-xml` | text + markdown | Pure Rust, extracts `word/document.xml`. |
+| Images | `ocrs` 0.14 (opt-in) | plain text | Pure Rust ONNX/RTen OCR. Feature `ocr`; needs models. |
 | Text/code | std | text | Direct UTF-8 read. |
+
+Enable OCR at build time:
+
+```sh
+cargo tauri build --features ocr
+```
+
+Then download the models onto the USB:
+
+```powershell
+.\Code\scripts\download_ocr_models.ps1 -Root D:\KinDrive\KinDriveData
+```
+
+and point the runtime at them:
+
+```sh
+set KINDRIVE_OCR_MODELS=D:\KinDrive\KinDriveData\models\ocr
+```
 
 `kin_extract::extract(path)` returns `Extracted { kind, text, markdown, pages }`.
 The Tauri command `extract_file(path)` exposes it to the UI; attachments are

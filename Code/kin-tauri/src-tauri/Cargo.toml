@@ -10,6 +10,10 @@ rust-version = "1.92"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+[features]
+default = []
+ocr = ["kin_extract/ocr"]
+
 [lib]
 name = "kindrive_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

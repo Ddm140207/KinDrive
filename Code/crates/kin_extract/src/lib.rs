@@ -16,6 +16,7 @@ pub enum DocKind {
     Spreadsheet,
     Docx,
     Text,
+    Image,
     Unknown,
 }
 
@@ -60,6 +61,7 @@ pub fn kind_for(path: &Path) -> DocKind {
         "pdf" => DocKind::Pdf,
         "xlsx" | "xls" | "ods" | "xlsb" => DocKind::Spreadsheet,
         "docx" => DocKind::Docx,
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tif" | "tiff" | "gif" => DocKind::Image,
         "txt" | "md" | "json" | "csv" | "tsv" | "yaml" | "yml" | "toml" | "rs" | "ts" | "tsx"
         | "js" | "jsx" | "py" | "go" | "java" | "c" | "cpp" | "h" | "hpp" | "cs" | "rb" | "php"
         | "swift" | "kt" | "html" | "htm" | "css" | "scss" | "xml" | "sql" | "sh" | "bat"
@@ -84,6 +86,27 @@ pub fn extract(path: &Path) -> Result<Extracted, ExtractError> {
                 pages: None,
             })
         }
+        DocKind::Image => {
+            #[cfg(feature = "ocr")]
+            {
+                let models = std::env::var("KINDRIVE_OCR_MODELS")
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|_| path.parent().unwrap_or(Path::new(".")).to_path_buf());
+                let text = ocr_image(path, &models)?;
+                Ok(Extracted {
+                    kind: DocKind::Image,
+                    markdown: text.clone(),
+                    text,
+                    pages: None,
+                })
+            }
+            #[cfg(not(feature = "ocr"))]
+            {
+                Err(ExtractError::Unsupported(
+                    "image OCR disabled (build with --features ocr)".into(),
+                ))
+            }
+        }
         DocKind::Unknown => Err(ExtractError::Unsupported(
             path.extension()
                 .and_then(|e| e.to_str())
@@ -93,11 +116,34 @@ pub fn extract(path: &Path) -> Result<Extracted, ExtractError> {
     }
 }
 
+#[cfg(feature = "pdf-layout")]
 fn extract_pdf(path: &Path) -> Result<Extracted, ExtractError> {
+    match pdf_inspector::process_pdf(path) {
+        Ok(result) => {
+            let markdown = result.markdown.clone().unwrap_or_default();
+            if markdown.trim().is_empty() {
+                return extract_pdf_basic(path);
+            }
+            Ok(Extracted {
+                kind: DocKind::Pdf,
+                text: markdown.clone(),
+                markdown,
+                pages: Some(result.page_count as usize),
+            })
+        }
+        Err(_) => extract_pdf_basic(path),
+    }
+}
+
+#[cfg(not(feature = "pdf-layout"))]
+fn extract_pdf(path: &Path) -> Result<Extracted, ExtractError> {
+    extract_pdf_basic(path)
+}
+
+fn extract_pdf_basic(path: &Path) -> Result<Extracted, ExtractError> {
     let text = pdf_extract::extract_text(path)
         .map_err(|e| ExtractError::Failed(format!("pdf: {e}")))?;
     let pages = text.matches('\u{000C}').count().max(1);
-    // Simple markdown: paragraphs separated by blank lines.
     let cleaned = text.replace('\u{000C}', "\n\n---\n\n");
     Ok(Extracted {
         kind: DocKind::Pdf,
@@ -105,6 +151,46 @@ fn extract_pdf(path: &Path) -> Result<Extracted, ExtractError> {
         text,
         pages: Some(pages),
     })
+}
+
+#[cfg(feature = "ocr")]
+pub fn ocr_image(path: &Path, models_dir: &Path) -> Result<String, ExtractError> {
+    // Models: text-detection.onnx and text-recognition.onnx (or .rten).
+    let det_path = pick_model(models_dir, "text-detection");
+    let rec_path = pick_model(models_dir, "text-recognition");
+    let det = rten::Model::load_file(&det_path)
+        .map_err(|e| ExtractError::Failed(format!("ocr detection model: {e}")))?;
+    let rec = rten::Model::load_file(&rec_path)
+        .map_err(|e| ExtractError::Failed(format!("ocr recognition model: {e}")))?;
+    let engine = ocrs::OcrEngine::new(ocrs::OcrEngineParams {
+        detection_model: Some(det),
+        recognition_model: Some(rec),
+        ..Default::default()
+    })
+    .map_err(|e| ExtractError::Failed(format!("ocr engine: {e}")))?;
+
+    let img = image::open(path).map_err(|e| ExtractError::Failed(format!("image: {e}")))?;
+    let rgb = img.into_rgb8();
+    let source = ocrs::ImageSource::from_bytes(rgb.as_raw(), rgb.dimensions())
+        .map_err(|e| ExtractError::Failed(format!("image source: {e}")))?;
+    let input = engine
+        .prepare_input(source)
+        .map_err(|e| ExtractError::Failed(format!("ocr input: {e}")))?;
+    let text = engine
+        .get_text(&input)
+        .map_err(|e| ExtractError::Failed(format!("ocr: {e}")))?;
+    Ok(text)
+}
+
+#[cfg(feature = "ocr")]
+fn pick_model(dir: &Path, stem: &str) -> std::path::PathBuf {
+    for ext in ["onnx", "rten"] {
+        let p = dir.join(format!("{stem}.{ext}"));
+        if p.exists() {
+            return p;
+        }
+    }
+    dir.join(format!("{stem}.onnx"))
 }
 
 fn extract_spreadsheet(path: &Path) -> Result<Extracted, ExtractError> {

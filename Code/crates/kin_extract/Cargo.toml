@@ -5,17 +5,28 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+[features]
+default = ["pdf-layout"]
+pdf-layout = ["dep:pdf-inspector"]
+ocr = ["dep:ocrs", "dep:rten", "dep:image"]
+
 [dependencies]
 kin_core = { path = "../kin_core" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 
-# PDF text extraction (pure Rust)
+# PDF text extraction (pure Rust, fallback)
 pdf-extract = "0.7"
+# PDF layout-aware Markdown (pure Rust, optional default)
+pdf-inspector = { version = "1", optional = true }
+# OCR (optional; requires .rten models)
+ocrs = { version = "0.14", optional = true }
+rten = { version = "0.28", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff"] }
 # Spreadsheets (xlsx, xls, ods, xlsb)
 calamine = "0.39"
 # DOCX/PPTX/XLSX are zip + xml
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 quick-xml = "0.36"
 
 [dev-dependencies]
