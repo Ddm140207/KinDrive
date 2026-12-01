@@ -20,6 +20,26 @@
   --radius-sm: 8px;
 }
 
+[data-theme='light'] {
+  --bg-base: #ffffff;
+  --bg-1: #f9fafb;
+  --bg-2: #f2f3f5;
+  --bg-3: #e5e6eb;
+  --bg-hover: #f3f4f6;
+  --bg-active: #e5e6eb;
+  --text-primary: #000000;
+  --text-secondary: #454d5f;
+  --text-disabled: #c9cdd4;
+  --primary: #165dff;
+  --primary-light: rgba(22, 93, 255, 0.08);
+  --border-base: #e5e6eb;
+  --border-light: #f2f3f5;
+  --fill: #f7f8fa;
+  --message-user-bg: #e9efff;
+  --message-tips-bg: #f0f4ff;
+  --accent: #7583b2;
+}
+
 * { box-sizing: border-box; }
 
 body {
