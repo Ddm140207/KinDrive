@@ -168,6 +168,22 @@ impl Database {
                 created_at TEXT NOT NULL
             );
 
+            CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+                content, kind,
+                content='knowledge',
+                content_rowid='rowid'
+            );
+            CREATE TRIGGER IF NOT EXISTS knowledge_ai AFTER INSERT ON knowledge BEGIN
+                INSERT INTO knowledge_fts(rowid, content, kind) VALUES (new.rowid, new.content, new.kind);
+            END;
+            CREATE TRIGGER IF NOT EXISTS knowledge_ad AFTER DELETE ON knowledge BEGIN
+                INSERT INTO knowledge_fts(knowledge_fts, rowid, content, kind) VALUES('delete', old.rowid, old.content, old.kind);
+            END;
+            CREATE TRIGGER IF NOT EXISTS knowledge_au AFTER UPDATE ON knowledge BEGIN
+                INSERT INTO knowledge_fts(knowledge_fts, rowid, content, kind) VALUES('delete', old.rowid, old.content, old.kind);
+                INSERT INTO knowledge_fts(rowid, content, kind) VALUES (new.rowid, new.content, new.kind);
+            END;
+
             -- FTS5 for message search
             CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
                 content,
@@ -443,6 +459,68 @@ impl Database {
         )
         .map_err(|e| kin_core::KinError::Storage(e.to_string()))?;
         Ok(id)
+    }
+
+    pub fn add_knowledge_batch(&self, kind: &str, contents: &[String]) -> KinResult<usize> {
+        let conn = self.conn()?;
+        let now = dt_to_str(Utc::now());
+        let mut n = 0;
+        for content in contents {
+            conn.execute(
+                "INSERT INTO knowledge (id, project_id, kind, content, created_at) VALUES (?1,NULL,?2,?3,?4)",
+                params![new_id(), kind, content, now],
+            )
+            .map_err(|e| kin_core::KinError::Storage(e.to_string()))?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    pub fn knowledge_count(&self) -> KinResult<usize> {
+        let conn = self.conn()?;
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM knowledge", [], |r| r.get(0))
+            .map_err(|e| kin_core::KinError::Storage(e.to_string()))?;
+        Ok(n as usize)
+    }
+
+    /// Full-text search over the internal knowledge base.
+    pub fn search_knowledge(&self, query: &str, limit: usize) -> KinResult<Vec<KnowledgeEntry>> {
+        let conn = self.conn()?;
+        // Build an OR query over the terms (natural-language friendly).
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .filter(|t| !t.is_empty())
+            .map(|t| format!("\"{}\"", t.replace('"', " ")))
+            .collect();
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        let q = terms.join(" OR ");
+        let mut stmt = conn
+            .prepare(
+                "SELECT k.id, k.project_id, k.kind, k.content, k.created_at
+                 FROM knowledge_fts f JOIN knowledge k ON k.rowid = f.rowid
+                 WHERE knowledge_fts MATCH ?1
+                 ORDER BY rank LIMIT ?2",
+            )
+            .map_err(|e| kin_core::KinError::Storage(e.to_string()))?;
+        let rows = stmt
+            .query_map(params![q, limit as i64], |r| {
+                Ok(KnowledgeEntry {
+                    id: r.get(0)?,
+                    project_id: r.get(1)?,
+                    kind: r.get(2)?,
+                    content: r.get(3)?,
+                    created_at: str_to_dt(&r.get::<_, String>(4)?),
+                })
+            })
+            .map_err(|e| kin_core::KinError::Storage(e.to_string()))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| kin_core::KinError::Storage(e.to_string()))?);
+        }
+        Ok(out)
     }
 }
 

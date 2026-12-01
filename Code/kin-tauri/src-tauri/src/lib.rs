@@ -17,7 +17,7 @@ pub struct AppState {
     pub agent: Mutex<Arc<kin_agent::Agent>>,
 }
 
-fn build_tools(roots: Vec<PathBuf>) -> (Arc<PathGuard>, Arc<ToolBroker>) {
+fn build_tools(roots: Vec<PathBuf>, db: Arc<Database>) -> (Arc<PathGuard>, Arc<ToolBroker>) {
     let guard = Arc::new(PathGuard::new(roots));
     let mut broker = ToolBroker::new(guard.clone());
     broker.register(kin_tools::ListFilesTool::new(guard.clone()));
@@ -27,6 +27,7 @@ fn build_tools(roots: Vec<PathBuf>) -> (Arc<PathGuard>, Arc<ToolBroker>) {
     broker.register(kin_tools::RunCommandTool::new(guard.clone()));
     broker.register(kin_tools::GitStatusTool::new(guard.clone()));
     broker.register(kin_tools::RunTestsTool::new(guard.clone()));
+    broker.register(kin_tools::SearchKnowledgeTool::new(db));
     (guard, Arc::new(broker))
 }
 
@@ -70,7 +71,7 @@ async fn set_project_root(path: String, state: tauri::State<'_, AppState>) -> Re
     let cfg = config.clone();
     let _ = cfg.save(&cfg.storage.config_file());
     drop(config);
-    let (_guard, tools) = build_tools(cfg.authorized_roots.clone());
+    let (_guard, tools) = build_tools(cfg.authorized_roots.clone(), state.db.clone());
     *state.tools.lock().unwrap() = tools.clone();
     let inference = state.inference.lock().unwrap().clone();
     let db = state.db.clone();
@@ -267,7 +268,7 @@ pub fn run() {
                 Database::open(&config.storage.database_file())
                     .unwrap_or_else(|_| Database::in_memory().expect("in-memory db")),
             );
-            let (_guard, tools) = build_tools(config.authorized_roots.clone());
+            let (_guard, tools) = build_tools(config.authorized_roots.clone(), db.clone());
             let inference = Arc::new(kin_runtime::select_inference(&config, &caps));
             let agent = Arc::new(
                 kin_agent::Agent::new(inference.clone(), tools.clone()).with_memory(db.clone()),

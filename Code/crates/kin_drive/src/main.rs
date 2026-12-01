@@ -32,6 +32,16 @@ enum Commands {
     Chat {
         message: String,
     },
+    /// Ingest a file or directory into the internal knowledge base (RAG).
+    Ingest {
+        path: std::path::PathBuf,
+    },
+    /// Search the internal knowledge base.
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 5)]
+        limit: u64,
+    },
     Task {
         goal: String,
         #[arg(long)]
@@ -76,6 +86,34 @@ async fn main() -> anyhow::Result<()> {
             let rt = KinRuntime::start(cfg).await?;
             let answer = rt.agent().chat(&message).await?;
             println!("{}", answer);
+            rt.shutdown().await.ok();
+            return Ok(());
+        }
+        Some(Commands::Ingest { path }) => {
+            let cfg = load_config(root.clone()).await?;
+            let rt = KinRuntime::start(cfg).await?;
+            let files = collect_files(&path);
+            let mut total = 0;
+            for f in files {
+                if let Ok(text) = std::fs::read_to_string(&f) {
+                    let chunks = chunk_text(&text, 1200);
+                    if !chunks.is_empty() {
+                        total += rt.db.add_knowledge_batch("doc", &chunks)?;
+                    }
+                }
+            }
+            println!("Ingested {} chunks into the knowledge base.", total);
+            rt.shutdown().await.ok();
+            return Ok(());
+        }
+        Some(Commands::Search { query, limit }) => {
+            let cfg = load_config(root.clone()).await?;
+            let rt = KinRuntime::start(cfg).await?;
+            let res = rt
+                .tools
+                .invoke("search_knowledge", serde_json::json!({"query": query, "limit": limit}))
+                .await?;
+            println!("{}", res.output);
             rt.shutdown().await.ok();
             return Ok(());
         }
@@ -128,6 +166,51 @@ async fn main() -> anyhow::Result<()> {
 
     rt.shutdown().await.ok();
     Ok(())
+}
+
+fn collect_files(path: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if path.is_file() {
+        out.push(path.to_path_buf());
+        return out;
+    }
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.extend(collect_files(&p));
+            } else if is_text_file(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+fn is_text_file(p: &std::path::Path) -> bool {
+    matches!(
+        p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str(),
+        "txt" | "md" | "json" | "csv" | "tsv" | "yaml" | "yml" | "toml" | "rs" | "ts" | "tsx"
+            | "js" | "jsx" | "py" | "go" | "java" | "c" | "cpp" | "h" | "hpp" | "cs" | "rb"
+            | "php" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "log"
+    )
+}
+
+fn chunk_text(text: &str, max: usize) -> Vec<String> {
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    for para in text.split("\n\n") {
+        if current.len() + para.len() + 2 > max && !current.is_empty() {
+            chunks.push(current.trim().to_string());
+            current.clear();
+        }
+        current.push_str(para);
+        current.push_str("\n\n");
+    }
+    if !current.trim().is_empty() {
+        chunks.push(current.trim().to_string());
+    }
+    chunks
 }
 
 async fn load_config(root: Option<PathBuf>) -> anyhow::Result<KinConfig> {

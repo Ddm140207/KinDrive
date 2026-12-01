@@ -8,6 +8,7 @@ authors.workspace = true
 [dependencies]
 kin_core = { path = "../kin_core" }
 kin_security = { path = "../kin_security" }
+kin_memory = { path = "../kin_memory" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

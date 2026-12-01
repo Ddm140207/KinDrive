@@ -387,6 +387,46 @@ impl Tool for RunTestsTool {
     }
 }
 
+// ---------- SearchKnowledge (internal RAG) ----------
+pub struct SearchKnowledgeTool {
+    db: Arc<kin_memory::Database>,
+}
+impl SearchKnowledgeTool {
+    pub fn new(db: Arc<kin_memory::Database>) -> Self {
+        Self { db }
+    }
+}
+#[async_trait]
+impl Tool for SearchKnowledgeTool {
+    fn descriptor(&self) -> ToolDescriptor {
+        ToolDescriptor {
+            name: "search_knowledge".into(),
+            description: "Search KinDrive's internal knowledge base (docs, patterns, solutions).".into(),
+            parameters: json!({"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}),
+        }
+    }
+    async fn invoke(&self, args: Value) -> KinResult<ToolResult> {
+        let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+        if query.trim().is_empty() {
+            return Ok(ToolResult::err("query is required"));
+        }
+        match self.db.search_knowledge(query, limit) {
+            Ok(entries) => {
+                if entries.is_empty() {
+                    return Ok(ToolResult::ok("No knowledge entries found."));
+                }
+                let mut out = String::new();
+                for (i, e) in entries.iter().enumerate() {
+                    out.push_str(&format!("### Result {} [{}]\n{}\n\n", i + 1, e.kind, e.content));
+                }
+                Ok(ToolResult::ok(out))
+            }
+            Err(e) => Ok(ToolResult::err(e.to_string())),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

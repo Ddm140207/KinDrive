@@ -46,6 +46,7 @@ impl KinRuntime {
         broker.register(kin_tools::RunCommandTool::new(guard.clone()));
         broker.register(kin_tools::GitStatusTool::new(guard.clone()));
         broker.register(kin_tools::RunTestsTool::new(guard.clone()));
+        broker.register(kin_tools::SearchKnowledgeTool::new(db.clone()));
         let tools = Arc::new(broker);
 
         // Inference backend selection
