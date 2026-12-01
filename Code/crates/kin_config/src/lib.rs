@@ -19,6 +19,19 @@ pub fn init_portable(root: PathBuf) -> KinResult<KinConfig> {
 
 /// Load config from the resolved portable root, or default if none.
 pub fn load() -> KinResult<KinConfig> {
+    // 1. Explicit env var (set by launchers).
+    if let Ok(root) = std::env::var("KINDRIVE_ROOT") {
+        let root = std::path::PathBuf::from(root);
+        let cfg_path = root.join("config").join("kindrive.toml");
+        let mut cfg = if cfg_path.exists() {
+            KinConfig::load(&cfg_path)?
+        } else {
+            KinConfig::default()
+        };
+        cfg.storage = StoragePaths::from_root(root);
+        return Ok(cfg);
+    }
+    // 2. Auto-detected portable root.
     if let Some(root) = resolve_portable_root() {
         let cfg_path = root.join("config").join("kindrive.toml");
         let mut cfg = KinConfig::load(&cfg_path)?;
