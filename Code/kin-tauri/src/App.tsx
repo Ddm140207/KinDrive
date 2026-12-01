@@ -8,8 +8,8 @@ interface Message {
   content: string;
 }
 
-// Simple inline SVG icons (no emojis)
-const Icons = {
+// Clean inline SVG icons (no emojis)
+const I = {
   newChat: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14"/></svg>,
   search: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>,
   folder: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>,
@@ -17,11 +17,14 @@ const Icons = {
   file: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>,
   sun: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>,
   moon: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>,
+  send: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>,
+  chat: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>,
+  recent: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
 };
 
 export default function App() {
   const [tab, setTab] = useState<'chat' | 'files' | 'settings'>('chat');
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
@@ -29,6 +32,7 @@ export default function App() {
   const [selectedModel, setSelectedModel] = useState('');
   const [filePath, setFilePath] = useState('');
   const [fileContent, setFileContent] = useState('');
+  const [recentChats, setRecentChats] = useState<string[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const logo = theme === 'dark' ? logoWhite : logoDark;
@@ -42,16 +46,10 @@ export default function App() {
   }, [messages]);
 
   useEffect(() => {
-    invoke<string[]>('list_models').then(setModels).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
-
-  useEffect(() => {
-    // Load available models
-    invoke<string[]>('list_models').then(setModels).catch(() => {});
+    invoke<string[]>('list_models').then(ms => {
+      setModels(ms);
+      if (ms.length > 0 && !selectedModel) setSelectedModel(ms[0]);
+    }).catch(() => {});
   }, []);
 
   const sendMessage = async () => {
@@ -59,6 +57,7 @@ export default function App() {
     const msg = input.trim();
     setInput('');
     setMessages(prev => [...prev, { role: 'user', content: msg }]);
+    setRecentChats(prev => [msg, ...prev.slice(0, 9)]);
     setRunning(true);
     try {
       const reply = await invoke<string>('chat', { message: msg });
@@ -89,6 +88,11 @@ export default function App() {
     }
   };
 
+  const newChat = () => {
+    setMessages([]);
+    setInput('');
+  };
+
   return (
     <div className="app">
       {/* Sidebar */}
@@ -97,27 +101,31 @@ export default function App() {
           <img src={logo} alt="KinDrive" />
           <span>KinDrive</span>
         </div>
-        <button className={`sidebar-btn ${tab === 'chat' ? 'active' : ''}`} onClick={() => setTab('chat')}>
-          {Icons.newChat} New Chat
+        <button className="sidebar-btn" onClick={newChat}>
+          {I.newChat} New Chat
         </button>
-        <button className={`sidebar-btn`} onClick={() => setTab('chat')}>
-          {Icons.search} Search
+        <button className="sidebar-btn" onClick={() => setTab('chat')}>
+          {I.search} Search
         </button>
         <div className="sidebar-section">Projects</div>
         <button className="sidebar-btn" onClick={() => setTab('chat')}>
-          {Icons.folder} Projects
+          {I.folder} Projects
         </button>
         <div className="sidebar-section">Recent</div>
-        <div className="sidebar-section">Settings</div>
-        <button className={`sidebar-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>
-          {Icons.settings} Settings
-        </button>
-        <button className={`sidebar-btn ${tab === 'files' ? 'active' : ''}`} onClick={() => setTab('files')}>
-          {Icons.file} Files
-        </button>
-        <div style={{ marginTop: 'auto', padding: '8px 12px' }}>
-          <button className="sidebar-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? Icons.sun : Icons.moon} {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+        {recentChats.map((c, i) => (
+          <button key={i} className="sidebar-btn" onClick={() => { setTab('chat'); setMessages([{ role: 'user', content: c }]); }}>
+            {I.recent} {c.length > 28 ? c.slice(0, 28) + '...' : c}
+          </button>
+        ))}
+        <div style={{ marginTop: 'auto' }}>
+          <button className={`sidebar-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')}>
+            {I.settings} Settings
+          </button>
+          <button className={`sidebar-btn ${tab === 'files' ? 'active' : ''}`} onClick={() => setTab('files')}>
+            {I.file} Files
+          </button>
+          <button className="sidebar-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+            {theme === 'light' ? I.moon : I.sun} {theme === 'light' ? 'Dark mode' : 'Light mode'}
           </button>
         </div>
       </div>
@@ -158,7 +166,7 @@ export default function App() {
                 disabled={running}
               />
               <button onClick={sendMessage} disabled={running || !input.trim()}>
-                Send
+                {I.send}
               </button>
             </div>
           </>
@@ -179,6 +187,12 @@ export default function App() {
               <select value={selectedModel} onChange={e => switchModel(e.target.value)}>
                 {models.map(m => <option key={m} value={m}>{m}</option>)}
               </select>
+            </div>
+            <div className="settings-row">
+              <label>Theme</label>
+              <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+                {theme === 'light' ? 'Dark' : 'Light'}
+              </button>
             </div>
             <div className="settings-row">
               <label>Status</label>
