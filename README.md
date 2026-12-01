@@ -24,16 +24,16 @@ unidad, abres el launcher de tu sistema, y ya tienes un agente que **entiende
 proyectos, escribe código, ejecuta comandos, corre tests y recuerda el contexto**
 — sin IDE, sin Electron y sin depender de la nube.
 
-- 🧠 **IA local** con `llama.cpp` (GGUF), CPU o GPU.
-- ⚡ **Interfaz nativa** en Rust + Tauri + React (~14 MB, sin Chromium embebido).
-- 🔌 **Portable**: todo (modelos, memoria, config) vive en la USB.
-- 🔒 **Seguro por diseño**: permisos por operación, bloqueo de secretos, auditoría.
-- 📄 **Lee tus archivos**: PDF, Excel, Word, texto, imágenes (OCR).
-- 🌐 **OpenRouter opcional** si quieres modelos remotos con tu propia API key.
+- **IA local** con `llama.cpp` (GGUF), CPU o GPU.
+- **Interfaz nativa** en Rust + Tauri + React (~14 MB, sin Chromium embebido).
+- **Portable**: todo (modelos, memoria, config) vive en la USB.
+- **Seguro por diseño**: permisos por operación, bloqueo de secretos, auditoría.
+- **Lee tus archivos**: PDF, Excel, Word, texto, imágenes (OCR).
+- **OpenRouter opcional** si quieres modelos remotos con tu propia API key.
 
 ---
 
-## 📑 Tabla de contenidos
+## <img src="https://api.iconify.design/lucide/list.svg?color=%234d9fff&amp;width=22" width="22" /> Tabla de contenidos
 
 - [Quick start](#-quick-start)
 - [Estructura de la USB](#-estructura-de-la-usb)
@@ -50,7 +50,7 @@ proyectos, escribe código, ejecuta comandos, corre tests y recuerda el contexto
 
 ---
 
-## 🚀 Quick start
+## <img src="https://api.iconify.design/lucide/rocket.svg?color=%234d9fff&amp;width=22" width="22" /> Quick start
 
 1. Conecta la USB.
 2. Entra a la carpeta **`LAUNCHERS`**.
@@ -74,7 +74,7 @@ proyectos, escribe código, ejecuta comandos, corre tests y recuerda el contexto
 
 ---
 
-## 📁 Estructura de la USB
+## <img src="https://api.iconify.design/lucide/folder-tree.svg?color=%234d9fff&amp;width=22" width="22" /> Estructura de la USB
 
 ```
 KinDrive/
@@ -98,7 +98,7 @@ tus modelos y tu memoria.
 
 ---
 
-## ✨ Características
+## <img src="https://api.iconify.design/lucide/sparkles.svg?color=%234d9fff&amp;width=22" width="22" /> Características
 
 | Área | Qué hace |
 |---|---|
@@ -117,7 +117,7 @@ tus modelos y tu memoria.
 
 ---
 
-## 🧠 Modelos
+## <img src="https://api.iconify.design/lucide/cpu.svg?color=%234d9fff&amp;width=22" width="22" /> Modelos
 
 KinDrive ejecuta modelos **GGUF** con `llama.cpp`.
 
@@ -142,16 +142,16 @@ Ver [`Code/docs/kincat_v1.md`](Code/docs/kincat_v1.md).
 
 ---
 
-## 📄 Documentos y OCR
+## <img src="https://api.iconify.design/lucide/file-text.svg?color=%234d9fff&amp;width=22" width="22" /> Documentos y OCR
 
 | Formato | Soporte | Detalle |
 |---|---|---|
-| PDF | ✅ Markdown con layout | `pdf-inspector` (headings, tablas, columnas) + fallback `pdf-extract` |
-| Excel `.xlsx/.xls/.ods/.xlsb` | ✅ Tabla Markdown + TSV | `calamine` |
-| Word `.docx` | ✅ Texto + Markdown | `zip` + `quick-xml` |
-| Texto / código | ✅ | Lectura UTF-8 |
-| Imágenes `.png/.jpg/...` | ✅ OCR | `ocrs` (pure Rust); modelos se descargan al primer uso (~20 MB) |
-| PDF escaneado | ⚠️ Detectado | Avisa que necesita OCR (render de páginas pendiente) |
+| PDF | Sí, Markdown con layout | `pdf-inspector` (headings, tablas, columnas) + fallback `pdf-extract` |
+| Excel `.xlsx/.xls/.ods/.xlsb` | Sí, tabla Markdown + TSV | `calamine` |
+| Word `.docx` | Sí, texto + Markdown | `zip` + `quick-xml` |
+| Texto / código | Sí | Lectura UTF-8 |
+| Imágenes `.png/.jpg/...` | Sí, OCR | `ocrs` (pure Rust); modelos se descargan al primer uso (~20 MB) |
+| PDF escaneado | Detectado | Avisa que necesita OCR (render de páginas pendiente) |
 
 **Flujo OCR:** si adjuntas una imagen y faltan los modelos, KinDrive te pregunta
 si quieres descargarlos, los baja a `KinDriveData/models/ocr/` y reintenta.
@@ -161,7 +161,7 @@ Ver [`Code/docs/extraction.md`](Code/docs/extraction.md).
 
 ---
 
-## 🌐 OpenRouter
+## <img src="https://api.iconify.design/lucide/globe.svg?color=%234d9fff&amp;width=22" width="22" /> OpenRouter
 
 1. Ve a **Settings → Remote provider**.
 2. Pega tu API key (`sk-or-...`).
@@ -173,7 +173,7 @@ al modelo local. La conexión remota **nunca** es obligatoria.
 
 ---
 
-## 🔒 Seguridad
+## <img src="https://api.iconify.design/lucide/shield-check.svg?color=%234d9fff&amp;width=22" width="22" /> Seguridad
 
 - **Lectura**: permitida dentro de las raíces autorizadas.
 - **Escritura/ejecución**: solo dentro del proyecto autorizado.
@@ -185,7 +185,7 @@ al modelo local. La conexión remota **nunca** es obligatoria.
 
 ---
 
-## ⚡ Rendimiento
+## <img src="https://api.iconify.design/lucide/gauge.svg?color=%234d9fff&amp;width=22" width="22" /> Rendimiento
 
 Objetivos de ingeniería (no garantías universales):
 
@@ -201,7 +201,7 @@ El modelo domina RAM/VRAM. La UI es ligera (~14 MB de binario).
 
 ---
 
-## 🛠️ Compilar desde código
+## <img src="https://api.iconify.design/lucide/wrench.svg?color=%234d9fff&amp;width=22" width="22" /> Compilar desde código
 
 Requisitos: Rust 1.85+ y, para el frontend, Node 18+ (solo si cambias la UI).
 
@@ -227,7 +227,7 @@ kindrive-cli task "resume el proyecto" --project ./mi-proyecto
 
 ---
 
-## 🧯 Solución de problemas
+## <img src="https://api.iconify.design/lucide/alert-triangle.svg?color=%234d9fff&amp;width=22" width="22" /> Solución de problemas
 
 ### Windows Defender lo marca como virus
 Es un **falso positivo** (binario sin firmar que ejecuta comandos). Compila
@@ -261,7 +261,7 @@ suele estar en `/Volumes/KinDrive`.
 
 ---
 
-## 🗺️ Roadmap
+## <img src="https://api.iconify.design/lucide/map.svg?color=%234d9fff&amp;width=22" width="22" /> Roadmap
 
 - [x] Runtime portable + configuración
 - [x] UI nativa (Tauri + React) con temas y logo adaptativo
@@ -278,20 +278,19 @@ suele estar en `/Volumes/KinDrive`.
 
 ---
 
-## 🤝 Contribuir
+## <img src="https://api.iconify.design/lucide/users.svg?color=%234d9fff&amp;width=22" width="22" /> Contribuir
 
 Contribuciones bienvenidas. Abre un issue o un PR. Para cambios grandes,
 describe primero la propuesta.
 
 ---
 
-## 📜 Licencia
+## <img src="https://api.iconify.design/lucide/scale.svg?color=%234d9fff&amp;width=22" width="22" /> Licencia
 
-MIT. Consulta el archivo `LICENSE` (o el campo `license` en `Cargo.toml`).
+MIT. Consulta el archivo [`LICENSE`](LICENSE).
 
 ---
 
 <p align="center">
-  Hecho con 🦊 por la comunidad KinDrive.<br/>
-  <em>Your AI. Your Drive. Your Workspace.</em>
+  <sub>Hecho por la comunidad KinDrive · Your AI. Your Drive. Your Workspace.</sub>
 </p>
