@@ -84,6 +84,26 @@ pub enum RuntimeProfile {
     Remote,
 }
 
+/// Remote provider settings (OpenRouter / OpenAI-compatible).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderSettings {
+    pub enabled: bool,
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+}
+
+impl Default for ProviderSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            base_url: "https://openrouter.ai/api/v1".into(),
+            api_key: String::new(),
+            model: "anthropic/claude-3.5-sonnet".into(),
+        }
+    }
+}
+
 /// Top-level KinDrive configuration persisted on the USB drive.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KinConfig {
@@ -100,6 +120,9 @@ pub struct KinConfig {
     pub max_task_seconds: u64,
     /// Whether remote provider is allowed (opt-in).
     pub allow_remote: bool,
+    /// Remote provider settings (OpenRouter-compatible).
+    #[serde(default)]
+    pub provider: ProviderSettings,
     /// Selected model file name (relative to models/) if any.
     pub model_file: Option<String>,
     /// Additional model files available for selection.
@@ -130,6 +153,7 @@ impl Default for KinConfig {
             max_iterations: 25,
             max_task_seconds: 300,
             allow_remote: false,
+            provider: ProviderSettings::default(),
             model_file: None,
             extra_models: Vec::new(),
             use_gpu: true,

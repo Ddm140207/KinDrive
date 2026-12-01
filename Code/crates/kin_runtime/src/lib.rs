@@ -126,7 +126,15 @@ pub fn select_inference(config: &KinConfig, caps: &Capabilities) -> InferenceEng
             }
         }
     }
-    // Remote if allowed and configured
+    // Remote provider (OpenRouter-compatible) takes precedence when enabled.
+    if config.provider.enabled && !config.provider.api_key.is_empty() {
+        return InferenceEngine::new(Arc::new(kin_inference::RemoteBackend::new(
+            config.provider.base_url.clone(),
+            config.provider.api_key.clone(),
+            config.provider.model.clone(),
+        )));
+    }
+    // Legacy env-based remote.
     if config.allow_remote {
         if let Ok(key) = std::env::var("KINDRIVE_API_KEY") {
             let base = std::env::var("KINDRIVE_BASE_URL")

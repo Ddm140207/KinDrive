@@ -9,7 +9,7 @@ pub mod ids;
 pub mod events;
 pub mod task;
 
-pub use config::{KinConfig, RuntimeProfile, StoragePaths};
+pub use config::{KinConfig, ProviderSettings, RuntimeProfile, StoragePaths};
 pub use error::{KinError, KinResult};
 pub use ids::{ProjectId, SessionId, TaskId, UserId};
 pub use events::{Event, EventBus};

@@ -55,6 +55,56 @@ async fn list_projects(state: tauri::State<'_, AppState>) -> Result<Vec<String>,
     Ok(out)
 }
 
+#[derive(serde::Serialize)]
+struct SettingsDto {
+    model_file: String,
+    extra_models: Vec<String>,
+    provider_enabled: bool,
+    provider_base_url: String,
+    provider_model: String,
+    has_api_key: bool,
+}
+
+#[tauri::command]
+async fn get_settings(state: tauri::State<'_, AppState>) -> Result<SettingsDto, String> {
+    let config = state.config.lock().unwrap();
+    Ok(SettingsDto {
+        model_file: config.model_file.clone().unwrap_or_default(),
+        extra_models: config.extra_models.clone(),
+        provider_enabled: config.provider.enabled,
+        provider_base_url: config.provider.base_url.clone(),
+        provider_model: config.provider.model.clone(),
+        has_api_key: !config.provider.api_key.is_empty(),
+    })
+}
+
+#[tauri::command]
+async fn save_provider(
+    api_key: String,
+    base_url: String,
+    model: String,
+    enabled: bool,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    let mut config = state.config.lock().unwrap();
+    if api_key != "__keep__" {
+        config.provider.api_key = api_key;
+    }
+    config.provider.base_url = base_url;
+    config.provider.model = model;
+    config.provider.enabled = enabled;
+    let cfg = config.clone();
+    let _ = cfg.save(&cfg.storage.config_file());
+    let caps = state.caps.clone();
+    let new_inference = Arc::new(kin_runtime::select_inference(&cfg, &caps));
+    *state.inference.lock().unwrap() = new_inference.clone();
+    let tools = state.tools.clone();
+    let db = state.db.clone();
+    let new_agent = kin_agent::Agent::new(new_inference, tools).with_memory(db);
+    *state.agent.lock().unwrap() = Arc::new(new_agent);
+    Ok(())
+}
+
 #[tauri::command]
 async fn read_file(path: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let result = state.tools.invoke("read_file", serde_json::json!({"path": path})).await
@@ -80,6 +130,7 @@ async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Resul
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let rt = tokio::runtime::Runtime::new().unwrap();
             let config = kin_config::load().unwrap_or_default();
@@ -108,7 +159,9 @@ pub fn run() {
             let _ = rt;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![chat, list_models, list_projects, read_file, switch_model])
+        .invoke_handler(tauri::generate_handler![
+            chat, list_models, list_projects, read_file, switch_model, get_settings, save_provider
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

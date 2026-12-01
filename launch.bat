@@ -8,5 +8,5 @@ if not exist "%ROOT%Code\target\release\kindrive.exe" (
     pause
     exit /b 1
 )
-start "" "%ROOT%Code\target\release\kindrive.exe"
+start "" /d "%DATADIR%" "%ROOT%Code\target\release\kindrive.exe"
 endlocal
