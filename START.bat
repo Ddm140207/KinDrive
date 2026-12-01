@@ -2,19 +2,22 @@
 setlocal
 set "ROOT=%~dp0"
 set "DATADIR=%ROOT%KinDriveData"
-cd /d "%ROOT%Code"
-if not exist "target\release\kindrive.exe" (
-    echo Building KinDrive (first run, may take a few minutes)...
-    cargo build --release
-    if errorlevel 1 goto :fail
-)
+set "EXE=%ROOT%Code\target\release\kindrive.exe"
 if not exist "%DATADIR%" mkdir "%DATADIR%"
+if exist "%EXE%" goto run
+echo Building KinDrive (first run, may take a few minutes)...
+cd /d "%ROOT%Code"
+cargo build --release
+if errorlevel 1 goto fail
+if not exist "%EXE%" goto fail
+:run
 set "KINDRIVE_ROOT=%DATADIR%"
+cd /d "%DATADIR%"
 echo Starting KinDrive...
-target\release\kindrive.exe %*
-goto :end
+"%EXE%" %*
+goto end
 :fail
-echo Build failed.
+echo Build failed or binary missing.
 pause
 exit /b 1
 :end

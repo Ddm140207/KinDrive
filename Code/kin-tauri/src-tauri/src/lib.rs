@@ -2,7 +2,9 @@ use kin_core::KinConfig;
 use kin_inference::InferenceEngine;
 use kin_memory::Database;
 use kin_platform::Capabilities;
+use kin_security::PathGuard;
 use kin_tools::ToolBroker;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
@@ -10,9 +12,22 @@ pub struct AppState {
     pub config: Mutex<KinConfig>,
     pub caps: Capabilities,
     pub db: Arc<Database>,
-    pub tools: Arc<ToolBroker>,
+    pub tools: Mutex<Arc<ToolBroker>>,
     pub inference: Mutex<Arc<InferenceEngine>>,
     pub agent: Mutex<Arc<kin_agent::Agent>>,
+}
+
+fn build_tools(roots: Vec<PathBuf>) -> (Arc<PathGuard>, Arc<ToolBroker>) {
+    let guard = Arc::new(PathGuard::new(roots));
+    let mut broker = ToolBroker::new(guard.clone());
+    broker.register(kin_tools::ListFilesTool::new(guard.clone()));
+    broker.register(kin_tools::ReadFileTool::new(guard.clone()));
+    broker.register(kin_tools::WriteFileTool::new(guard.clone()));
+    broker.register(kin_tools::SearchTextTool::new(guard.clone()));
+    broker.register(kin_tools::RunCommandTool::new(guard.clone()));
+    broker.register(kin_tools::GitStatusTool::new(guard.clone()));
+    broker.register(kin_tools::RunTestsTool::new(guard.clone()));
+    (guard, Arc::new(broker))
 }
 
 #[tauri::command]
@@ -22,11 +37,52 @@ async fn chat(message: String, state: tauri::State<'_, AppState>) -> Result<Stri
 }
 
 #[tauri::command]
-async fn list_models(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
-    let mut models = Vec::new();
-    let config = state.config.lock().unwrap();
-    let models_dir = config.storage.models.clone();
+async fn run_task(
+    goal: String,
+    project: Option<String>,
+    on_event: tauri::ipc::Channel<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<String, String> {
+    let agent = state.agent.lock().unwrap().clone();
+    let mut agent = (*agent).clone();
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(256);
+    agent.event_tx = Some(tx);
+    let chan = on_event.clone();
+    let forwarder = tauri::async_runtime::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            let _ = chan.send(msg);
+        }
+    });
+    let root = project.map(PathBuf::from);
+    let result = agent
+        .run_task(goal, root, kin_core::TaskLimits::default())
+        .await
+        .map_err(|e| e.to_string())?;
+    drop(agent);
+    let _ = forwarder.await;
+    Ok(result.summary.unwrap_or_else(|| "Task completed.".into()))
+}
+
+#[tauri::command]
+async fn set_project_root(path: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut config = state.config.lock().unwrap();
+    config.authorized_roots = vec![PathBuf::from(&path)];
+    let cfg = config.clone();
+    let _ = cfg.save(&cfg.storage.config_file());
     drop(config);
+    let (_guard, tools) = build_tools(cfg.authorized_roots.clone());
+    *state.tools.lock().unwrap() = tools.clone();
+    let inference = state.inference.lock().unwrap().clone();
+    let db = state.db.clone();
+    let agent = kin_agent::Agent::new(inference, tools).with_memory(db);
+    *state.agent.lock().unwrap() = Arc::new(agent);
+    Ok(())
+}
+
+#[tauri::command]
+async fn list_models(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    let models_dir = state.config.lock().unwrap().storage.models.clone();
+    let mut models = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&models_dir) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
@@ -40,9 +96,7 @@ async fn list_models(state: tauri::State<'_, AppState>) -> Result<Vec<String>, S
 
 #[tauri::command]
 async fn list_projects(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
-    let config = state.config.lock().unwrap();
-    let projects_dir = config.storage.projects.clone();
-    drop(config);
+    let projects_dir = state.config.lock().unwrap().storage.projects.clone();
     let mut out = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&projects_dir) {
         for e in entries.flatten() {
@@ -95,10 +149,28 @@ async fn save_provider(
     config.provider.enabled = enabled;
     let cfg = config.clone();
     let _ = cfg.save(&cfg.storage.config_file());
+    drop(config);
     let caps = state.caps.clone();
     let new_inference = Arc::new(kin_runtime::select_inference(&cfg, &caps));
     *state.inference.lock().unwrap() = new_inference.clone();
-    let tools = state.tools.clone();
+    let tools = state.tools.lock().unwrap().clone();
+    let db = state.db.clone();
+    let new_agent = kin_agent::Agent::new(new_inference, tools).with_memory(db);
+    *state.agent.lock().unwrap() = Arc::new(new_agent);
+    Ok(())
+}
+
+#[tauri::command]
+async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let mut config = state.config.lock().unwrap();
+    config.model_file = Some(model.clone());
+    let cfg = config.clone();
+    let _ = cfg.save(&cfg.storage.config_file());
+    drop(config);
+    let caps = state.caps.clone();
+    let new_inference = Arc::new(kin_runtime::select_inference(&cfg, &caps));
+    *state.inference.lock().unwrap() = new_inference.clone();
+    let tools = state.tools.lock().unwrap().clone();
     let db = state.db.clone();
     let new_agent = kin_agent::Agent::new(new_inference, tools).with_memory(db);
     *state.agent.lock().unwrap() = Arc::new(new_agent);
@@ -107,24 +179,12 @@ async fn save_provider(
 
 #[tauri::command]
 async fn read_file(path: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
-    let result = state.tools.invoke("read_file", serde_json::json!({"path": path})).await
+    let tools = state.tools.lock().unwrap().clone();
+    let result = tools
+        .invoke("read_file", serde_json::json!({"path": path}))
+        .await
         .map_err(|e| e.to_string())?;
     if result.success { Ok(result.output) } else { Err(result.error.unwrap_or_default()) }
-}
-
-#[tauri::command]
-async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let mut config = state.config.lock().unwrap();
-    config.model_file = Some(model.clone());
-    let caps = state.caps.clone();
-    let new_inference = kin_runtime::select_inference(&config, &caps);
-    let new_inference = Arc::new(new_inference);
-    *state.inference.lock().unwrap() = new_inference.clone();
-    let tools = state.tools.clone();
-    let db = state.db.clone();
-    let new_agent = kin_agent::Agent::new(new_inference, tools).with_memory(db);
-    *state.agent.lock().unwrap() = Arc::new(new_agent);
-    Ok(())
 }
 
 pub fn run() {
@@ -132,35 +192,31 @@ pub fn run() {
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let rt = tokio::runtime::Runtime::new().unwrap();
             let config = kin_config::load().unwrap_or_default();
             let caps = Capabilities::detect();
-            let db = Arc::new(Database::open(&config.storage.database_file()).unwrap());
-            let guard = Arc::new(kin_security::PathGuard::new(config.authorized_roots.clone()));
-            let mut broker = ToolBroker::new(guard.clone());
-            broker.register(kin_tools::ListFilesTool::new(guard.clone()));
-            broker.register(kin_tools::ReadFileTool::new(guard.clone()));
-            broker.register(kin_tools::WriteFileTool::new(guard.clone()));
-            broker.register(kin_tools::SearchTextTool::new(guard.clone()));
-            broker.register(kin_tools::RunCommandTool::new(guard.clone()));
-            broker.register(kin_tools::GitStatusTool::new(guard.clone()));
-            broker.register(kin_tools::RunTestsTool::new(guard.clone()));
-            let tools = Arc::new(broker);
+            let _ = config.storage.ensure_all();
+            let db = Arc::new(
+                Database::open(&config.storage.database_file())
+                    .unwrap_or_else(|_| Database::in_memory().expect("in-memory db")),
+            );
+            let (_guard, tools) = build_tools(config.authorized_roots.clone());
             let inference = Arc::new(kin_runtime::select_inference(&config, &caps));
-            let agent = Arc::new(kin_agent::Agent::new(inference.clone(), tools.clone()).with_memory(db.clone()));
+            let agent = Arc::new(
+                kin_agent::Agent::new(inference.clone(), tools.clone()).with_memory(db.clone()),
+            );
             app.manage(AppState {
                 config: Mutex::new(config),
                 caps,
                 db,
-                tools,
+                tools: Mutex::new(tools),
                 inference: Mutex::new(inference),
                 agent: Mutex::new(agent),
             });
-            let _ = rt;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            chat, list_models, list_projects, read_file, switch_model, get_settings, save_provider
+            chat, run_task, set_project_root, list_models, list_projects, read_file, switch_model,
+            get_settings, save_provider
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

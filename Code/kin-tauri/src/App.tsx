@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke, Channel } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import logoDark from './assets/logo.png';
 import logoWhite from './assets/logo-white.png';
@@ -82,6 +82,9 @@ export default function App() {
   const [remoteModel, setRemoteModel] = useState('anthropic/claude-3.5-sonnet');
   const [providerEnabled, setProviderEnabled] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [agentMode, setAgentMode] = useState(false);
+  const [activity, setActivity] = useState<string[]>([]);
+  const [activeTask, setActiveTask] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -137,9 +140,28 @@ export default function App() {
     setMessages(prev => [...prev, { role: 'user', content: full }]);
     if (text) saveRecent([text, ...recentChats.filter(c => c !== text)].slice(0, 30));
     setRunning(true);
+    setActivity([]);
     try {
-      const reply = await invoke<string>('chat', { message: full });
-      setMessages(prev => [...prev, { role: 'assistant', content: reply }]);
+      if (agentMode) {
+        setActiveTask(true);
+        const chan = new Channel<string>();
+        chan.onmessage = (msg) => {
+          setActivity(prev => [...prev.slice(-200), msg]);
+          if (msg === "Task completed." || msg.startsWith("Inference error")) {
+            setActiveTask(false);
+          }
+        };
+        const summary = await invoke<string>('run_task', {
+          goal: full,
+          project: activeProject || null,
+          onEvent: chan,
+        });
+        setMessages(prev => [...prev, { role: 'assistant', content: summary }]);
+        setActiveTask(false);
+      } else {
+        const reply = await invoke<string>('chat', { message: full });
+        setMessages(prev => [...prev, { role: 'assistant', content: reply }]);
+      }
     } catch (e) {
       setMessages(prev => [...prev, { role: 'system', content: `Error: ${e}` }]);
     } finally {
@@ -174,6 +196,7 @@ export default function App() {
         saveProjects(next);
         setActiveProject(picked);
         try { localStorage.setItem('kd_active_project', picked); } catch {}
+        invoke('set_project_root', { path: picked }).catch(() => {});
         setInput(`Work in the project at ${picked}. `);
         textareaRef.current?.focus();
       }
@@ -299,6 +322,7 @@ export default function App() {
                 <div className="composer-bar">
                   <div className="composer-left">
                     <button className="icon-btn" title="Attach files" onClick={attachFiles}>{I.plus}</button>
+                    <button className={`pill toggle ${agentMode ? 'on' : ''}`} onClick={() => setAgentMode(!agentMode)} title="Agent mode: run tools autonomously">Agent</button>
                     <div className="pill">
                       <span className="pill-dot" />
                       <select value={selectedModel} onChange={e => switchModel(e.target.value)}>
@@ -348,7 +372,17 @@ export default function App() {
                     <div className="msg-body">{m.content}</div>
                   </div>
                 ))}
-                {running && <div className="msg assistant"><div className="msg-avatar">K</div><div className="msg-body"><span className="spinner" /> Thinking…</div></div>}
+                {running && <div className="msg assistant"><div className="msg-avatar">K</div><div className="msg-body"><span className="spinner" /> {agentMode ? 'Working…' : 'Thinking…'}</div></div>}
+                {agentMode && activity.length > 0 && (
+                  <div className="activity-panel">
+                    <div className="activity-title">{activeTask ? <span className="spinner" /> : null} Activity</div>
+                    <div className="activity-list">
+                      {activity.slice(-60).map((a, i) => (
+                        <div key={i} className="activity-line">{a}</div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div ref={messagesEndRef} />
               </div>
               <div className="composer-dock">
@@ -370,6 +404,7 @@ export default function App() {
                   <div className="composer-bar">
                     <div className="composer-left">
                       <button className="icon-btn" title="Attach files" onClick={attachFiles}>{I.plus}</button>
+                      <button className={`pill toggle ${agentMode ? 'on' : ''}`} onClick={() => setAgentMode(!agentMode)} title="Agent mode: run tools autonomously">Agent</button>
                       <div className="pill"><span className="pill-dot" /><select value={selectedModel} onChange={e => switchModel(e.target.value)}>{models.map(m => <option key={m} value={m}>{shortModel(m)}</option>)}</select>{I.chevron}</div>
                       <div className="pill"><select value={mode} onChange={e => setMode(e.target.value)}><option>Default</option><option>Fast</option><option>Balanced</option><option>Deep</option></select>{I.chevron}</div>
                       <div className="pill hide-sm"><select value={reasoning} onChange={e => setReasoning(e.target.value)}><option>Default</option><option>Low</option><option>High</option></select>{I.chevron}</div>
