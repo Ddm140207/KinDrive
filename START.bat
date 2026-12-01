@@ -17,7 +17,7 @@ echo [2/4] Building KinDrive (first run, may take a few minutes)...
 where cargo >nul 2>nul
 if errorlevel 1 goto no_cargo
 cd /d "%ROOT%Code"
-cargo build --release
+cargo build --release -p kindrive
 if errorlevel 1 goto fail
 if not exist "%EXE%" goto fail
 goto have_exe
