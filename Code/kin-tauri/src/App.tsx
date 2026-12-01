@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { invoke, Channel } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, confirm } from '@tauri-apps/plugin-dialog';
 import logoDark from './assets/logo.png';
 import logoWhite from './assets/logo-white.png';
 
@@ -211,14 +211,35 @@ export default function App() {
       for (const p of paths) {
         const name = p.split(/[\\/]/).pop() || p;
         let content: string | undefined;
+        const extractOnce = async (): Promise<string> => {
+          if (isExtractable(name)) return await invoke<string>('extract_file', { path: p });
+          if (isTextFile(name)) return await invoke<string>('read_attachment', { path: p });
+          return `[Unsupported file type: ${name}]`;
+        };
         try {
-          if (isExtractable(name)) {
-            content = await invoke<string>('extract_file', { path: p });
-          } else if (isTextFile(name)) {
-            content = await invoke<string>('read_attachment', { path: p });
-          }
+          content = await extractOnce();
         } catch (err) {
-          content = `[Could not extract ${name}: ${err}]`;
+          const msg = String(err);
+          if (msg.includes('OCR_MODELS_MISSING')) {
+            const ok = await confirm(
+              `"${name}" needs OCR (text recognition). Download the OCR models now (~20 MB)?`,
+              { title: 'OCR models required', kind: 'warning' }
+            );
+            if (ok) {
+              try {
+                await invoke('download_ocr_models');
+                content = await extractOnce();
+              } catch (e2) {
+                content = `[OCR download failed: ${e2}]`;
+              }
+            } else {
+              content = `[OCR not installed for ${name}]`;
+            }
+          } else if (msg.includes('SCANNED_PDF')) {
+            content = `[Scanned PDF "${name}": it has no text layer. OCR for PDF is not available yet.]`;
+          } else {
+            content = `[Could not extract ${name}: ${msg}]`;
+          }
         }
         items.push({ name, path: p, content });
       }

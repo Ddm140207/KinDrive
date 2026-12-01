@@ -36,6 +36,10 @@ pub enum ExtractError {
     Unsupported(String),
     #[error("extraction failed: {0}")]
     Failed(String),
+    #[error("OCR_MODELS_MISSING")]
+    OcrModelsMissing,
+    #[error("SCANNED_PDF")]
+    ScannedPdf,
 }
 
 impl From<zip::result::ZipError> for ExtractError {
@@ -122,7 +126,11 @@ fn extract_pdf(path: &Path) -> Result<Extracted, ExtractError> {
         Ok(result) => {
             let markdown = result.markdown.clone().unwrap_or_default();
             if markdown.trim().is_empty() {
-                return extract_pdf_basic(path);
+                let basic = extract_pdf_basic(path)?;
+                if basic.text.trim().is_empty() {
+                    return Err(ExtractError::ScannedPdf);
+                }
+                return Ok(basic);
             }
             Ok(Extracted {
                 kind: DocKind::Pdf,
@@ -158,6 +166,9 @@ pub fn ocr_image(path: &Path, models_dir: &Path) -> Result<String, ExtractError>
     // Models: text-detection.onnx and text-recognition.onnx (or .rten).
     let det_path = pick_model(models_dir, "text-detection");
     let rec_path = pick_model(models_dir, "text-recognition");
+    if !det_path.exists() || !rec_path.exists() {
+        return Err(ExtractError::OcrModelsMissing);
+    }
     let det = rten::Model::load_file(&det_path)
         .map_err(|e| ExtractError::Failed(format!("ocr detection model: {e}")))?;
     let rec = rten::Model::load_file(&rec_path)

@@ -177,6 +177,41 @@ async fn switch_model(model: String, state: tauri::State<'_, AppState>) -> Resul
     Ok(())
 }
 
+fn ocr_models_dir(state: &AppState) -> PathBuf {
+    state.config.lock().unwrap().storage.models.join("ocr")
+}
+
+#[tauri::command]
+async fn ocr_models_present(state: tauri::State<'_, AppState>) -> Result<bool, String> {
+    let dir = ocr_models_dir(&state);
+    Ok(dir.join("text-detection.onnx").exists() && dir.join("text-recognition.onnx").exists())
+}
+
+#[tauri::command]
+async fn download_ocr_models(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let dir = ocr_models_dir(&state);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    unsafe { std::env::set_var("KINDRIVE_OCR_MODELS", &dir) };
+    let base = "https://ocrs-models.s3-accelerate.amazonaws.com";
+    let client = reqwest::Client::new();
+    for name in ["text-detection.onnx", "text-recognition.onnx"] {
+        let dest = dir.join(name);
+        if dest.exists() {
+            continue;
+        }
+        let resp = client
+            .get(format!("{base}/{name}"))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?
+            .error_for_status()
+            .map_err(|e| e.to_string())?;
+        let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+        std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn extract_file(path: String) -> Result<String, String> {
     let p = std::path::Path::new(&path);
@@ -222,6 +257,12 @@ pub fn run() {
             let config = kin_config::load().unwrap_or_default();
             let caps = Capabilities::detect();
             let _ = config.storage.ensure_all();
+            // OCR models live under models/ocr by default.
+            let ocr_dir = config.storage.models.join("ocr");
+            if std::env::var("KINDRIVE_OCR_MODELS").is_err() {
+                // Safe: this runs once during single-threaded setup before workers start.
+                unsafe { std::env::set_var("KINDRIVE_OCR_MODELS", &ocr_dir) };
+            }
             let db = Arc::new(
                 Database::open(&config.storage.database_file())
                     .unwrap_or_else(|_| Database::in_memory().expect("in-memory db")),
@@ -243,7 +284,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             chat, run_task, set_project_root, list_models, list_projects, read_file, read_attachment,
-            extract_file, switch_model, get_settings, save_provider
+            extract_file, ocr_models_present, download_ocr_models, switch_model, get_settings,
+            save_provider
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

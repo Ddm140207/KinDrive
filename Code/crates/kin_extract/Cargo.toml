@@ -6,7 +6,7 @@ license.workspace = true
 authors.workspace = true
 
 [features]
-default = ["pdf-layout"]
+default = ["pdf-layout", "ocr"]
 pdf-layout = ["dep:pdf-inspector"]
 ocr = ["dep:ocrs", "dep:rten", "dep:image"]
 
