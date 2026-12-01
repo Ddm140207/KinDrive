@@ -3,27 +3,28 @@
 Portable Autonomous AI Coding Agent.
 
 KinDrive lives on a USB drive and turns (almost) any computer into an AI-assisted
-workspace. Connect the drive, run the launcher for your OS, and press **Ctrl+K**
-(Windows/Linux) or **Cmd+K** (macOS) to open the chat.
+workspace. Connect the drive, open the **LAUNCHERS** folder, run the launcher for
+your OS, and press **Ctrl+K** (Windows/Linux) or **Cmd+K** (macOS) to open the chat.
 
 ## Repository layout
 
 ```
 KinDrive/
   README.md
-  WINDOWS_START.bat    <- Windows (double-click)
-  MAC_START.command    <- macOS (double-click)
-  LINUX_START.sh       <- Linux (./LINUX_START.sh)
-  Code/                <- all source code (Rust + Tauri/React)
-  KinDriveData/        <- portable runtime data (models, memory, config)
+  LAUNCHERS/
+    WINDOWS_START.bat    <- Windows (double-click)
+    MAC_START.command    <- macOS (double-click)
+    LINUX_START.sh       <- Linux (./LINUX_START.sh)
+  Code/                  <- all source code (Rust + Tauri/React)
+  KinDriveData/          <- portable runtime data (models, memory, config)
 ```
 
 `KinDriveData/` is created on first run and is **not** part of the repository.
-The USB root is intentionally minimal: README, the three launchers, and two folders.
+The USB root is intentionally minimal: README, LAUNCHERS, and two folders.
 
 ## Which launcher do I use?
 
-| Your OS | Run this |
+| Your OS | Run this (inside `LAUNCHERS/`) |
 |---|---|
 | **Windows** | `WINDOWS_START.bat` (double-click) |
 | **macOS** | `MAC_START.command` (double-click) |
@@ -40,7 +41,7 @@ On macOS/Linux, the launcher builds the binary from source the first time
 ## First run
 
 1. Connect the USB.
-2. Run the launcher for your OS.
+2. Open `LAUNCHERS/` and run the file for your OS.
 3. The first launch builds the app and sets up the model.
 4. Press **Ctrl+K** / **Cmd+K** to focus the chat.
 

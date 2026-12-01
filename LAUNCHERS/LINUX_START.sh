@@ -1,8 +1,8 @@
 #!/bin/bash
-# KinDrive launcher for macOS (double-click) and Linux.
+# KinDrive launcher for Linux.
 set -e
-cd "$(dirname "$0")"
-ROOT="$PWD"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 DATA="$ROOT/KinDriveData"
 BIN="$ROOT/Code/target/release/kindrive"
 
@@ -12,20 +12,14 @@ if [ ! -x "$BIN" ]; then
   echo "KinDrive binary for this platform was not found."
   echo "Building from source (first run can take a few minutes)..."
   if ! command -v cargo >/dev/null 2>&1; then
-    echo ""
-    echo "Rust is not installed."
-    echo "Install it from https://rustup.rs and run START again."
-    echo ""
-    read -r -p "Press Enter to open rustup.rs..." _
-    open "https://rustup.rs" 2>/dev/null || true
+    echo "Rust is not installed. Install it from https://rustup.rs and run LINUX_START.sh again."
     exit 1
   fi
   (cd "$ROOT/Code" && cargo build --release -p kindrive)
 fi
 
 if [ ! -x "$BIN" ]; then
-  echo "Build failed or binary missing. Check the messages above."
-  read -r -p "Press Enter to close..." _
+  echo "Build failed or binary missing."
   exit 1
 fi
 

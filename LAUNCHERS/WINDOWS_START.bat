@@ -6,7 +6,9 @@ echo    KinDrive - Portable AI Coding Agent
 echo ============================================
 echo.
 echo [1/4] Checking environment...
-set "ROOT=%~dp0"
+pushd "%~dp0.."
+set "ROOT=%CD%\"
+popd
 set "DATADIR=%ROOT%KinDriveData"
 set "EXE=%ROOT%Code\target\release\kindrive.exe"
 if not exist "%DATADIR%" mkdir "%DATADIR%"
@@ -24,7 +26,7 @@ goto have_exe
 :no_cargo
 echo.
 echo ERROR: Rust/cargo was not found.
-echo Install it from https://rustup.rs and run START.bat again.
+echo Install it from https://rustup.rs and run WINDOWS_START.bat again.
 echo.
 pause
 exit /b 1
